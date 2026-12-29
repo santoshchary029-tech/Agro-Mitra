@@ -70,6 +70,7 @@ import {
   store,
   get,
   advisory,
+  forecast,
   condition,
   readFile,
   rank,
@@ -413,7 +414,7 @@ export default function App() {
     W(old);
     E(!!old);
     function fetchW() {
-      api("weather?lat=" + f.lat + "&lon=" + f.lon)
+      forecast(f.lat, f.lon)
         .then((r) => {
           if (!done && r.current) {
             W(r);
@@ -1106,6 +1107,7 @@ export default function App() {
           <button
             className="avatar"
             title={t("Profile")}
+            aria-label={t("Profile")}
             onClick={() => editFarm()}
           >
             {(book.name || "Farmer").slice(0, 1).toUpperCase()}

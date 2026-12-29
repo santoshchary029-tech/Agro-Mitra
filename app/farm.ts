@@ -374,3 +374,26 @@ export async function classify(src: string) {
     "%\n\nThis classifier always selects a label, even for unsupported crops and non-leaf images. The score is not a probability of disease. Verify the plant and symptoms with an agronomist before treatment."
   );
 }
+export async function forecast(lat: number, lon: number) {
+  // Open-Meteo supports CORS. A browser request also avoids a shared data-centre quota.
+  const target =
+    "https://api.open-meteo.com/v1/forecast?latitude=" +
+    lat +
+    "&longitude=" +
+    lon +
+    "&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,is_day&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code,precipitation_sum,wind_speed_10m_max,uv_index_max,sunrise,sunset,et0_fao_evapotranspiration&hourly=temperature_2m,precipitation_probability,weather_code&timezone=auto";
+  try {
+    const r = await fetch(target, {
+      signal: AbortSignal.timeout(9500),
+      credentials: "omit",
+      referrerPolicy: "no-referrer",
+    });
+    if (!r.ok) throw Error("Forecast unavailable.");
+    const w: any = await r.json();
+    if (!w?.daily?.time?.length || !w?.current || !w?.hourly?.time?.length)
+      throw Error("Incomplete forecast.");
+    return w;
+  } catch {
+    return api("weather?lat=" + lat + "&lon=" + lon);
+  }
+}
