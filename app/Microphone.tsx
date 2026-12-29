@@ -3,11 +3,11 @@ import { useEffect, useRef, useState } from "react";
 import { Mic, Square, LoaderCircle, X } from "lucide-react";
 import { api } from "./farm";
 
-// Mix down to mono in the worklet, then average samples to a compact 16 kHz WAV.
-function wav(blocks: Float32Array[], rate: number) {
+// Mix down to mono in the worklet, then average samples to 16 kHz before encoding on a separate thread.
+async function recording(blocks: Float32Array[], rate: number) {
   const src = new Float32Array(blocks.length * 2048);
   blocks.forEach((a, i) => src.set(a, i * 2048));
-  const size = Math.floor((src.length * 16000) / rate);
+  const size = Math.min(480000, Math.floor((src.length * 16000) / rate));
   const bytes = new Uint8Array(44 + 2 * size),
     view = new DataView(bytes.buffer);
   const str = (s: string, i: number) =>
@@ -39,9 +39,33 @@ function wav(blocks: Float32Array[], rate: number) {
   }
   if (size < 5000 || peak < 0.001)
     throw Error("I couldn't hear a question. Please try again.");
+  let payload: Uint8Array = bytes;
+  try {
+    payload = await new Promise<Uint8Array>((resolve, reject) => {
+      const worker = new Worker("/speech/encode.mjs", { type: "module" });
+      const timeout = window.setTimeout(() => {
+        worker.terminate();
+        reject();
+      }, 8000);
+      worker.onerror = () => {
+        clearTimeout(timeout);
+        worker.terminate();
+        reject();
+      };
+      worker.onmessage = (e) => {
+        clearTimeout(timeout);
+        worker.terminate();
+        if (e.data?.length) resolve(e.data);
+        else reject();
+      };
+      worker.postMessage(new Int16Array(bytes.buffer, 44, size));
+    });
+  } catch {
+    /* WAV remains usable if the optional encoder cannot load. */
+  }
   let binary = "";
-  for (let i = 0; i < bytes.length; i += 8192)
-    binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
+  for (let i = 0; i < payload.length; i += 8192)
+    binary += String.fromCharCode(...payload.subarray(i, i + 8192));
   return btoa(binary);
 }
 export default function Microphone({
@@ -65,6 +89,7 @@ export default function Microphone({
     chunks = useRef<Float32Array[]>([]),
     gone = useRef(false),
     active = useRef(false),
+    pending = useRef(""),
     request = useRef<AbortController | null>(null);
   function release() {
     active.current = false;
@@ -89,6 +114,8 @@ export default function Microphone({
     return () => {
       gone.current = true;
       release();
+      pending.current = "";
+      chunks.current = [];
       request.current?.abort();
       d.close();
       document.removeEventListener("visibilitychange", hide);
@@ -100,15 +127,11 @@ export default function Microphone({
     release();
     set("busy");
     try {
-      const audio = wav(chunks.current, rate);
+      const audio = await recording(chunks.current, rate);
       chunks.current = [];
-      request.current = new AbortController();
-      const result = await api(
-        "ai",
-        { task: "transcribe", lang, question: "", context: "", audio },
-        request.current.signal,
-      );
-      if (!gone.current) submit(result.answer);
+      if (gone.current) return;
+      pending.current = audio;
+      await sendClip();
     } catch (e: any) {
       if (!gone.current) {
         warn(e.message);
@@ -116,7 +139,32 @@ export default function Microphone({
       }
     }
   }
+  async function sendClip() {
+    warn("");
+    set("busy");
+    try {
+      const audio = pending.current;
+      request.current = new AbortController();
+      const result = await api(
+        "ai",
+        { task: "transcribe", lang, question: "", context: "", audio },
+        request.current.signal,
+      );
+      if (!gone.current) {
+        pending.current = "";
+        submit(result.answer);
+      }
+    } catch (e: any) {
+      if (!gone.current) {
+        warn(e.message);
+        if (e.message === "I couldn\u0027t hear a question. Please try again.")
+          pending.current = "";
+        set(pending.current ? "retry" : "ready");
+      }
+    }
+  }
   async function record() {
+    pending.current = "";
     warn("");
     tick(0);
     if (!navigator.onLine)
@@ -202,8 +250,17 @@ export default function Microphone({
           <X size={17} />
           {t("Cancel")}
         </button>
+        {phase === "retry" && (
+          <button
+            className="primary retryAudio"
+            type="button"
+            onClick={sendClip}
+          >
+            {t("Try again")}
+          </button>
+        )}
         <button
-          className="primary"
+          className={phase === "retry" ? "light" : "primary"}
           type="button"
           disabled={waiting}
           onClick={live ? finish : record}

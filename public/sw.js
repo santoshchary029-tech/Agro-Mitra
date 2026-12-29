@@ -1,4 +1,4 @@
-const cacheKey = "agro-voice-1";
+const cacheKey = "agro-voice-2";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     (async () => {
@@ -16,6 +16,8 @@ self.addEventListener("install", (e) =>
               ...files,
               "/dm.woff2",
               "/speech/capture.js",
+              "/speech/encode.mjs",
+              "/speech/mp3.mjs",
               ...[
                 "en",
                 "te",
@@ -61,6 +63,7 @@ self.addEventListener("activate", (e) =>
       self.clients.claim(),
       caches.delete("agro-v1"),
       caches.delete("agro-v2"),
+      caches.delete("agro-voice-1"),
       caches.delete("agro-languages-1"),
     ]),
   ),
