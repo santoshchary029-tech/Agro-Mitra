@@ -1,0 +1,2283 @@
+"use client";
+import React, { useEffect, useState, useRef } from "react";
+import {
+  LayoutDashboard,
+  ScanLine,
+  MessagesSquare,
+  CloudSun,
+  FlaskConical,
+  Sprout,
+  Landmark,
+  Tractor,
+  History,
+  Settings,
+  ChevronDown,
+  ChevronRight,
+  MapPin,
+  Globe2,
+  Bell,
+  Menu,
+  X,
+  CalendarDays,
+  CloudRain,
+  Wind,
+  Droplets,
+  Sun,
+  Cloud,
+  CloudLightning,
+  CloudFog,
+  CloudSnow,
+  Moon,
+  Plus,
+  Mic,
+  Send,
+  Paperclip,
+  Sparkles,
+  Camera,
+  ImagePlus,
+  Volume2,
+  Printer,
+  Languages,
+  Trash2,
+  Check,
+  Navigation,
+  RefreshCw,
+  Bookmark,
+  Search,
+  BookOpen,
+  Leaf,
+  LoaderCircle,
+  Pencil,
+  CalendarCheck2,
+  Download,
+  WifiOff,
+  Square,
+  CloudDrizzle,
+  PanelLeft,
+  ShieldCheck,
+  MessageCircle,
+  NotebookPen,
+  Sunrise,
+  Sunset,
+  ClipboardList,
+  MicOff,
+  LogOut,
+} from "lucide-react";
+import {
+  initial,
+  api,
+  uid,
+  store,
+  get,
+  advisory,
+  condition,
+  readFile,
+  rank,
+  match,
+  schemes,
+  languages,
+  classify,
+  model,
+  bounds,
+  type Entry,
+  type Farm,
+  type Book,
+} from "./farm";
+
+const pages = [
+  "Dashboard",
+  "Crop Doctor",
+  "Ask Mitra",
+  "Weather",
+  "Soil analysis",
+  "Crop planner",
+  "Govt. schemes",
+  "My farm",
+  "History",
+  "Settings",
+];
+const icons = [
+  LayoutDashboard,
+  ScanLine,
+  MessagesSquare,
+  CloudSun,
+  FlaskConical,
+  Sprout,
+  Landmark,
+  Tractor,
+  History,
+  Settings,
+];
+const sample = [
+  "How much should I irrigate?",
+  "Why are my leaves yellow?",
+  "What should I plant?",
+];
+const fields = ["Soil pH", "Nitrogen", "Phosphorus", "Potassium"];
+const keys = ["ph", "n", "p", "k"];
+const dayString = (date = new Date()) =>
+  [
+    date.getFullYear(),
+    String(date.getMonth() + 1).padStart(2, "0"),
+    String(date.getDate()).padStart(2, "0"),
+  ].join("-");
+const byDate = (a: Entry, b: Entry) => a.date.localeCompare(b.date);
+const blank = {
+  id: "",
+  kind: "Task",
+  date: "",
+  title: "",
+  detail: "",
+} as Entry;
+function Sky({
+  code,
+  night = false,
+  size = 30,
+}: {
+  code: number;
+  night?: boolean;
+  size?: number;
+}) {
+  const Icon =
+    code === 0
+      ? night
+        ? Moon
+        : Sun
+      : code < 3
+        ? CloudSun
+        : code === 3
+          ? Cloud
+          : code < 50
+            ? CloudFog
+            : code < 60
+              ? CloudDrizzle
+              : code < 70
+                ? CloudRain
+                : code < 80
+                  ? CloudSnow
+                  : code < 85
+                    ? CloudRain
+                    : code < 90
+                      ? CloudSnow
+                      : CloudLightning;
+  return (
+    <Icon
+      size={size}
+      strokeWidth={1.9}
+      color={code <= 2 && !night ? "#ed9415" : "#5487a8"}
+      fill={code === 0 ? "#ffc442" : "#faffff"}
+    />
+  );
+}
+function formatErr(e: any) {
+  return e?.message || "Please try again.";
+}
+function paragraphs(s: string) {
+  return s.split(/\*\*/).map((v, i) => (i % 2 ? <b key={i}>{v}</b> : v));
+}
+export default function App() {
+  const [page, setPage] = useState(0),
+    [modal, setModal] = useState(""),
+    [menu, setMenu] = useState(false),
+    [collapsed, collapse] = useState(false);
+  const [lang, L] = useState("English"),
+    [dark, D] = useState(false),
+    [now, N] = useState<Date>(),
+    [online, O] = useState(true);
+  const [book, B] = useState<Book>(initial),
+    [local, Local] = useState(false),
+    [sync, S] = useState(""),
+    [tick, K] = useState(0);
+  const ref = useRef(initial),
+    version = useRef(0),
+    sending = useRef(false),
+    ready = useRef(false),
+    dirty = useRef(false);
+  const f = book.farms.find((x) => x.id === book.active) || book.farms[0],
+    items = f.items;
+  const [w, W] = useState<any>(),
+    [werr, E] = useState(false),
+    [reload, R] = useState(0);
+  const [place, P] = useState(""),
+    [results, U] = useState<any[]>([]),
+    [searched, H] = useState(false);
+  const [status, T] = useState(""),
+    [busy, Q] = useState(""),
+    [entry, A] = useState<Entry>(blank),
+    [profile, F] = useState(f),
+    [name, J] = useState("");
+  const [input, I] = useState(""),
+    [thread, C] = useState(""),
+    [history, G] = useState("All"),
+    [report, V] = useState<Entry>(),
+    [image, M] = useState(""),
+    [thumb, Y] = useState(""),
+    [symptoms, Z] = useState("");
+  const [voice, Listening] = useState(false),
+    [reading, Speaking] = useState(false),
+    rec = useRef<any>(null),
+    bottom = useRef<HTMLDivElement>(null);
+  const [soil, Soil] = useState<Record<string, string>>({}),
+    [season, Season] = useState("Kharif"),
+    [water, Water] = useState("2"),
+    [ph, Ph] = useState(""),
+    [matches, Matches] = useState<ReturnType<typeof match>>();
+  const [search, SearchText] = useState(""),
+    [stars, Stars] = useState(false),
+    [mode, Mode] = useState(false);
+  const [translated, Translated] = useState(""),
+    [context, Context] = useState("");
+  const [locale, code, dict] = languages[lang],
+    t = (k: string) => dict[k] || k;
+  const day = dayString(now),
+    hour = now?.getHours() ?? 9;
+  const date = (
+    s: string,
+    options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" },
+  ) => new Date(s + "T12:00:00").toLocaleDateString(code, options);
+  const c = w?.current,
+    d = w?.daily;
+  const tasks = items.filter((x) => x.kind === "Task").sort(byDate),
+    pending = tasks.filter((x) => !x.done && x.date <= day);
+  const reports = items.filter((x) =>
+    ["Soil analysis", "Crop Doctor", "Crop planner"].includes(x.kind),
+  );
+  const chats = items.filter((x) => x.kind.startsWith("Chat:")),
+    messages = chats.filter((x) => x.kind === "Chat:" + thread).reverse();
+  const nav = (i: number) => {
+    setPage(i);
+    setModal("");
+    setMenu(false);
+    T("");
+    M("");
+    Y("");
+    Z("");
+    Speaking(false);
+    window.scrollTo(0, 0);
+    window.speechSynthesis?.cancel();
+    rec.current?.stop();
+    if (i !== 2) Context("");
+  };
+  function go(i: number) {
+    if (busy) return;
+    window.location.hash = "p" + i;
+    nav(i);
+  }
+  function modalOpen(s: string) {
+    T("");
+    setModal(s);
+    setMenu(false);
+    Translated("");
+    if (s === "location") {
+      H(false);
+      P("");
+      U([]);
+    }
+  }
+  function change(b: Book) {
+    ref.current = b;
+    B(b);
+    dirty.current = true;
+    saveCache();
+    flush();
+  }
+  function saveCache() {
+    if (
+      !store("ag-book", {
+        book: ref.current,
+        dirty: dirty.current,
+        version: version.current,
+      })
+    )
+      S("Device storage full. Export your records.");
+  }
+  async function flush() {
+    if (sending.current || !ready.current || !dirty.current) return;
+    if (!navigator.onLine) {
+      S("Saved on this device. Waiting for connection.");
+      return;
+    }
+    sending.current = true;
+    S("Saving…");
+    try {
+      while (dirty.current) {
+        const b = ref.current;
+        const r = await api("book", { book: b, version: version.current });
+        version.current = r.version;
+        dirty.current = ref.current !== b;
+        saveCache();
+      }
+      S("");
+    } catch (e) {
+      S(formatErr(e) + " • Changes stored on device.");
+    } finally {
+      sending.current = false;
+    }
+  }
+  useEffect(() => {
+    let done = false;
+    async function init() {
+      const cached = get("ag-book");
+      if (cached?.book && !ready.current) {
+        ref.current = cached.book;
+        B(cached.book);
+        version.current = cached.version;
+        dirty.current = cached.dirty;
+      }
+      try {
+        const r = await api("book");
+        if (done) return;
+        Local(r.local);
+        if (!dirty.current) {
+          ref.current = r.book || initial;
+          B(ref.current);
+          version.current = r.version;
+          saveCache();
+        }
+        ready.current = true;
+        S("");
+        flush();
+      } catch {
+        if (!done) S("Offline • device copy");
+      }
+    }
+    function route() {
+      const n = Number(window.location.hash.slice(2));
+      nav(Number.isInteger(n) && n >= 0 && n < pages.length ? n : 0);
+    }
+    function connection() {
+      O(navigator.onLine);
+      if (navigator.onLine) {
+        if (!ready.current) init();
+        else flush();
+        R((x) => x + 1);
+      }
+    }
+    N(new Date());
+    const timer = setInterval(() => N(new Date()), 60000);
+    route();
+    const pref = get("ag-lang");
+    if (languages[pref]) L(pref);
+    D(!!get("ag-dark"));
+    O(navigator.onLine);
+    init();
+    window.addEventListener("hashchange", route);
+    window.addEventListener("online", connection);
+    window.addEventListener("offline", connection);
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setModal("");
+        setMenu(false);
+      }
+    };
+    window.addEventListener("keydown", esc);
+    if (
+      "serviceWorker" in navigator &&
+      window.location.hostname !== "localhost" &&
+      window.location.hostname !== "127.0.0.1"
+    )
+      navigator.serviceWorker.register("/sw.js").catch(() => {});
+    return () => {
+      done = true;
+      clearInterval(timer);
+      window.removeEventListener("hashchange", route);
+      window.removeEventListener("online", connection);
+      window.removeEventListener("offline", connection);
+      window.removeEventListener("keydown", esc);
+    };
+  }, []);
+  useEffect(() => {
+    document.documentElement.lang = code;
+    document.documentElement.classList.toggle("dark", dark);
+  }, [lang, dark]);
+  useEffect(() => {
+    let done = false;
+    const key = "weather" + f.lat + "," + f.lon;
+    const old = get(key);
+    W(old);
+    E(!!old);
+    function fetchW() {
+      api("weather?lat=" + f.lat + "&lon=" + f.lon)
+        .then((r) => {
+          if (!done && r.current) {
+            W(r);
+            E(false);
+            store(key, r);
+          }
+        })
+        .catch(() => {
+          if (!done) E(true);
+        });
+    }
+    fetchW();
+    const timer = setInterval(fetchW, 1800000);
+    return () => {
+      done = true;
+      clearInterval(timer);
+    };
+  }, [f.lat, f.lon, reload]);
+  useEffect(() => {
+    if (page === 2) bottom.current?.scrollIntoView({ block: "nearest" });
+  }, [page, messages.length, busy]);
+  function patch(fields: Partial<Farm>, id = f.id) {
+    const b = ref.current;
+    change({
+      ...b,
+      farms: b.farms.map((a) => (a.id === id ? { ...a, ...fields } : a)),
+    });
+  }
+  function record(e: Entry, remove = false) {
+    const list = ref.current.farms
+      .find((x) => x.id === f.id)!
+      .items.filter((x) => x.id !== e.id);
+    patch({ items: remove ? list : [e, ...list] });
+  }
+  function toggle(e: Entry) {
+    record({ ...e, done: !e.done });
+  }
+  function openReport(e: Entry) {
+    V(e);
+    modalOpen("report");
+  }
+  function add(kind: string, e?: Entry) {
+    A(e || { ...blank, kind, date: day });
+    modalOpen("task");
+  }
+  function editFarm(create = false) {
+    J(book.name);
+    F(
+      create
+        ? {
+            ...initial.farms[0],
+            id: uid(),
+            name: "",
+            place: f.place,
+            lat: f.lat,
+            lon: f.lon,
+          }
+        : f,
+    );
+    modalOpen("profile");
+  }
+  function switchTo(id: string) {
+    change({ ...book, active: id });
+    C("");
+    I("");
+    Soil({});
+    Ph("");
+    Matches(undefined);
+    go(0);
+  }
+  function selectPlace(lat: number, lon: number, place: string) {
+    patch({ lat, lon, place });
+    setModal("");
+    W(undefined);
+  }
+  async function run(kind: string, task: () => Promise<void>) {
+    if (busy) return;
+    Q(kind);
+    T("");
+    try {
+      await task();
+    } catch (e) {
+      T(formatErr(e));
+    } finally {
+      Q("");
+    }
+  }
+  function ai(task: string, question: string, img = "", extra = "") {
+    const summary = {
+      location: f.place,
+      crops: f.crop,
+      soil: f.soil,
+      area: f.area,
+      water: f.water,
+      weather:
+        c && !werr
+          ? { now: c, rain: d.precipitation_probability_max[0] }
+          : "Unavailable",
+      recent: reports
+        .slice(0, 2)
+        .map((x) => x.date + " " + x.detail.slice(0, 520)),
+      conversation: messages
+        .slice(-3)
+        .map((x) => [x.title, x.detail.slice(0, 600)]),
+    };
+    return api("ai", {
+      task,
+      lang,
+      question,
+      image: img || undefined,
+      context:
+        task === "chat" || task === "scan"
+          ? (extra + "\n" + JSON.stringify(summary)).slice(0, 7900)
+          : "",
+    }).then((x) => x.answer as string);
+  }
+  function ask(text = input) {
+    if (!text.trim() && !image) return;
+    const q = text.trim() || "What can you see in this crop photo?",
+      id = thread || uid(),
+      pic = image,
+      small = thumb;
+    if (page !== 2) {
+      setPage(2);
+      window.history.pushState(null, "", "#p2");
+      window.scrollTo(0, 0);
+    }
+    C(id);
+    I(q);
+    run("chat", async () => {
+      const answer = await ai("chat", q, pic, context);
+      record({
+        id: uid(),
+        kind: "Chat:" + id,
+        title: q.slice(0, 240),
+        detail: answer,
+        date: day,
+        thumb: small,
+      });
+      I("");
+      M("");
+      Y("");
+      Context("");
+    });
+  }
+  function speak(s: string) {
+    if (!window.speechSynthesis) {
+      T("Audio unavailable in this browser.");
+      return;
+    }
+    speechSynthesis.cancel();
+    if (reading) {
+      Speaking(false);
+      return;
+    }
+    const u = new SpeechSynthesisUtterance(s);
+    u.lang = code;
+    u.rate = 0.94;
+    u.onend = () => Speaking(false);
+    u.onerror = () => Speaking(false);
+    Speaking(true);
+    speechSynthesis.speak(u);
+  }
+  function listen() {
+    if (voice) {
+      rec.current?.stop();
+      return;
+    }
+    const Recognition =
+      (window as any).SpeechRecognition ||
+      (window as any).webkitSpeechRecognition;
+    if (!Recognition) {
+      T("Voice input unavailable. Please type or try Chrome.");
+      return;
+    }
+    const a = new Recognition();
+    rec.current = a;
+    a.lang = code;
+    a.onresult = (e: any) => I(e.results[0][0].transcript);
+    a.onend = () => Listening(false);
+    a.onerror = () => T("Check microphone access and language support.");
+    Listening(true);
+    a.start();
+  }
+  function upload(file?: File) {
+    if (file)
+      run("upload", async () => {
+        const pic = await readFile(file);
+        if (!pic.startsWith("data:image")) throw Error("Choose an image.");
+        M(pic);
+        Y(await readFile(file, 134));
+      });
+  }
+  function makeReport(kind: string, title: string, detail: string, thumb = "") {
+    const e = { id: uid(), kind, title, detail, date: day, thumb };
+    record(e);
+    openReport(e);
+  }
+  function analyze() {
+    run("scan", async () => {
+      const s = mode
+        ? await classify(image)
+        : await ai("scan", symptoms, image);
+      makeReport(
+        "Crop Doctor",
+        s.split("\n")[0].replaceAll("*", "").slice(0, 90) || "Crop check",
+        s,
+        thumb,
+      );
+    });
+  }
+  function extract(file?: File) {
+    if (file)
+      run("extract", async () => {
+        const values = JSON.parse(
+          await ai("extract", "Read my soil test", await readFile(file)),
+        );
+        Soil(
+          Object.fromEntries(
+            keys.map((k) => [
+              k,
+              typeof values[k] === "number" ? String(values[k]) : "",
+            ]),
+          ),
+        );
+        T(t("Review extracted values before saving."));
+      });
+  }
+  function soilReport() {
+    const v = Number(soil.ph);
+    Ph(soil.ph);
+    const levels = keys.slice(1).map((k, i) => rank(Number(soil[k]), i));
+    const nutrients = levels.map(
+      (level, i) =>
+        t(fields[i + 1]) +
+        "  ·  " +
+        soil[keys[i + 1]] +
+        " kg/ha  ·  " +
+        t(level),
+    );
+    const low = levels.flatMap((l, i) =>
+      l === "Low" ? [t(fields[i + 1])] : [],
+    );
+    const s = [
+      t("Soil pH") +
+        "  " +
+        v +
+        "  ·  " +
+        (v < 6 ? "Acidic" : v > 8.5 ? "High pH" : "Check crop-specific range"),
+      ...nutrients,
+      "",
+      f.crop || "Field plan",
+      low.length
+        ? "Ask the soil lab for a crop-specific plan prioritising " +
+          low.join(", ") +
+          "."
+        : "No low NPK reading in the selected reference. Check crop demand before adding fertilizer.",
+      levels.includes("High")
+        ? "Review high readings with your lab before adding more of those nutrients."
+        : "Account for nutrients from compost and previous crops.",
+      v < 6 || v > 8.5
+        ? "Ask for an amendment test before changing pH."
+        : "Use mature compost where suitable. Keep a record of applications.",
+      "",
+      "TNAU general rating chart • kg/ha. Local lab interpretation takes priority.",
+    ];
+    makeReport(
+      "Soil analysis",
+      "pH " + v + " · N " + soil.n + " / P " + soil.p + " / K " + soil.k,
+      s.join("\n"),
+    );
+  }
+
+  const btn = (label: string, Icon: any, click: () => void, cls = "ghost") => (
+    <button
+      type="button"
+      className={cls}
+      onClick={click}
+      title={t(label)}
+      aria-label={t(label)}
+    >
+      <Icon size={18} />
+      {!cls.includes("icon") && t(label)}
+    </button>
+  );
+  const fileInput = (label: string, Icon: any, camera = false, doc = false) => (
+    <label
+      className={label ? "btn light" : "attach"}
+      title={label ? t(label) : t("Attach photo")}
+    >
+      <Icon size={20} />
+      {t(label)}
+      <input
+        className="hiddenFile"
+        type="file"
+        aria-label={t(label || "Attach photo")}
+        accept={doc ? "image/*,application/pdf" : "image/*"}
+        capture={camera ? "environment" : undefined}
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          if (doc) extract(file);
+          else upload(file);
+          e.target.value = "";
+        }}
+      />
+    </label>
+  );
+  const working = busy && (
+    <span className="working">
+      <LoaderCircle className="spin" size={20} />
+      {t(busy === "scan" ? "Examining photo…" : "Working…")}
+    </span>
+  );
+  const language = (
+    <label className="lang">
+      <Globe2 size={19} />
+      {locale}
+      <ChevronDown size={15} />
+      <select
+        aria-label="Language"
+        value={lang}
+        onChange={(e) => {
+          L(e.target.value);
+          store("ag-lang", e.target.value);
+        }}
+      >
+        {Object.entries(languages).map(([k, v]) => (
+          <option key={k} value={k}>
+            {v[0]}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+  const compose = (
+    <form
+      className="composer"
+      onSubmit={(e) => {
+        e.preventDefault();
+        ask();
+      }}
+    >
+      {image && (
+        <button
+          type="button"
+          onClick={() => {
+            M("");
+            Y("");
+          }}
+        >
+          <img src={thumb} width="40" alt="Attachment" />
+          <X size={15} />
+        </button>
+      )}
+      {fileInput("", Paperclip)}
+      <input
+        value={input}
+        maxLength={240}
+        disabled={!!busy}
+        placeholder={t("Ask anything about farming…")}
+        aria-label={t("Ask a question")}
+        onChange={(e) => I(e.target.value)}
+      />
+      {btn(
+        voice ? "Stop" : "Voice input",
+        voice ? MicOff : Mic,
+        listen,
+        "icon" + (voice ? " active" : ""),
+      )}
+      <button aria-label={t("Send")} disabled={!!busy} className="primary icon">
+        <Send size={18} />
+      </button>
+    </form>
+  );
+  const prompts = (
+    <div className="pills">
+      {sample.map((x) => (
+        <button key={x} disabled={!!busy} onClick={() => ask(t(x))}>
+          {t(x)}
+        </button>
+      ))}
+    </div>
+  );
+  const askBox = (
+    <div className="panel mitra">
+      <div className="row">
+        <span className="spark">
+          <Sparkles size={22} />
+        </span>
+        <h2>{t("Ask Mitra")}</h2>
+        <span className="ai">AI</span>
+      </div>
+      <p>{t("How can I help your farm today?")}</p>
+      {compose}
+      {prompts}
+    </div>
+  );
+  const weather = (
+    <div className="banner">
+      {c && d ? (
+        <>
+          <div className="row headline">
+            <Sky code={c.weather_code} night={!c.is_day} size={53} />
+            <strong>{Math.round(c.temperature_2m)}°C</strong>
+            <div>
+              <b>{t(condition(c.weather_code))}</b>
+              <div className="range">
+                H {Math.round(d.temperature_2m_max[0])}° &nbsp; L{" "}
+                {Math.round(d.temperature_2m_min[0])}°
+              </div>
+            </div>
+          </div>
+          <div className="metrics">
+            {[
+              [
+                CloudRain,
+                "Rain",
+                d.precipitation_probability_max[0] === null
+                  ? "–"
+                  : d.precipitation_probability_max[0] + "%",
+              ],
+              [Droplets, "Humidity", c.relative_humidity_2m + "%"],
+              [Wind, "Wind", Math.round(c.wind_speed_10m) + " km/h"],
+            ].map(([Icon, k, v]: any) => (
+              <div key={k}>
+                <Icon size={18} />
+                {t(k)} <b>{v}</b>
+              </div>
+            ))}
+          </div>
+          <div className="row wrap">
+            {page === 0 ? (
+              <button className="forecast" onClick={() => go(3)}>
+                {t("View forecast")}
+                <CalendarDays size={16} />
+              </button>
+            ) : (
+              btn("Refresh", RefreshCw, () => R((x) => x + 1), "forecast")
+            )}
+            <span className="stamp">
+              {werr
+                ? t("Saved forecast") + " · " + c.time.replace("T", " ")
+                : "Open-Meteo · " + c.time.slice(11)}
+            </span>
+          </div>
+        </>
+      ) : (
+        <div>
+          <h2>{t(werr ? "Weather unavailable" : "Loading forecast…")}</h2>
+          {werr ? (
+            btn(
+              "Try again",
+              RefreshCw,
+              () => {
+                R((x) => x + 1);
+                E(false);
+              },
+              "forecast",
+            )
+          ) : (
+            <LoaderCircle className="spin" />
+          )}
+        </div>
+      )}
+    </div>
+  );
+  const listTask = (e: Entry) => (
+    <div className={"task" + (e.done ? " complete" : "")} key={e.id}>
+      <button
+        aria-label={t("Done") + " " + e.title}
+        className="check"
+        onClick={() => toggle(e)}
+      >
+        {e.done && <Check size={15} />}
+      </button>
+      <button className="fill text" onClick={() => add(e.kind, e)}>
+        {e.title}
+        {e.detail && <small>{e.detail.slice(0, 60)}</small>}
+      </button>
+      <small>{e.date === day ? t("Today") : date(e.date)}</small>
+    </div>
+  );
+  const suggest = () => {
+    const label = t("Check root-zone moisture");
+    return (
+      <div className="row suggested">
+        <Droplets size={22} />
+        <div className="fill">
+          <b>{label}</b>
+          <small>{t("Suggested")}</small>
+        </div>
+        {btn(
+          "Add task",
+          Plus,
+          () => add("Task", { ...blank, date: day, title: label }),
+          "icon light",
+        )}
+      </div>
+    );
+  };
+  const taskBox = (
+    <div className="panel">
+      <div className="between">
+        <h2 className="row">
+          <CalendarCheck2 size={22} />
+          {t("Today’s tasks")}
+        </h2>
+        {btn("Add task", Plus, () => add("Task"))}
+      </div>
+      {tasks.filter((x) => x.date === day || (!x.done && x.date < day))
+        .length ? (
+        tasks
+          .filter((x) => x.date === day || (!x.done && x.date < day))
+          .slice(0, 3)
+          .map(listTask)
+      ) : (
+        <>
+          {suggest()}
+          <small>{t("No tasks due today")}</small>
+        </>
+      )}
+      <button className="link" onClick={() => go(7)}>
+        {t("View tasks")}
+        <ChevronRight size={15} />
+      </button>
+    </div>
+  );
+  const rowReport = (e: Entry) => (
+    <div className="task" key={e.id}>
+      {e.thumb ? (
+        <img src={e.thumb} alt="" width="45" />
+      ) : (
+        <BookOpen size={20} />
+      )}
+      <button className="text fill" onClick={() => openReport(e)}>
+        {e.title}
+        <small>
+          {t(e.kind)} · {date(e.date)}
+        </small>
+      </button>
+      {btn(
+        "Delete",
+        Trash2,
+        () => {
+          A(e);
+          modalOpen("remove");
+        },
+        "icon",
+      )}
+    </div>
+  );
+  const quick = [1, 4, 5, 6].map((i, j) => (
+    <button key={i} className={"action a" + j} onClick={() => go(i)}>
+      <div className="copy">
+        <b>{t(pages[i])}</b>
+        <small>
+          {t(
+            ["Scan a leaf", "Check nutrients", "Plan crops", "Find support"][j],
+          )}
+        </small>
+      </div>
+      <span className={"art pos" + j} />
+    </button>
+  ));
+  const location = (
+    <button className="location" onClick={() => modalOpen("location")}>
+      <MapPin size={19} />
+      <span>{f.place}</span>
+      <ChevronDown size={15} />
+    </button>
+  );
+  const amount = (kind: string) =>
+    items
+      .filter((x) => x.kind === kind)
+      .reduce((a, x) => a + (x.amount || 0), 0);
+  const totals = [
+    amount("Income"),
+    amount("Expenses"),
+    amount("Income") - amount("Expenses"),
+  ];
+  const alert = status && (
+    <div role="status" className="notice">
+      {status}
+      {btn("Close", X, () => T(""), "icon")}
+    </div>
+  );
+  const title = (text: string) => <h2>{t(text)}</h2>;
+  const readingBtn = (text: string) =>
+    btn(
+      reading ? "Stop" : "Listen",
+      reading ? Square : Volume2,
+      () => speak(text),
+      "light",
+    );
+  const active = "active";
+  const farmSwitch = (
+    <button className="farmSwitch" onClick={() => modalOpen("farms")}>
+      <span className="square">
+        <Tractor size={21} />
+      </span>
+      <span className="fill text">
+        {t(f.name)}
+        <small>{f.area || t("Switch farm")}</small>
+      </span>
+      <ChevronDown size={16} />
+    </button>
+  );
+  const actions = (
+    <div className="row wrap">
+      {btn("Add task", Plus, () => add("Task"), "primary")}
+      {btn("Add entry", NotebookPen, () => add("Expenses"), "light")}
+    </div>
+  );
+  return (
+    <div
+      className={
+        "shell" + (menu ? " open" : "") + (collapsed ? " compact" : "")
+      }
+    >
+      {menu && <div className="shade" onClick={() => setMenu(false)} />}
+      <aside>
+        <button
+          className="brand"
+          aria-label="AgroMitra AI"
+          onClick={() => go(0)}
+        >
+          <img width="39" src="/favicon.svg" alt="" />
+          <span>AgroMitra</span>
+          <em>AI</em>
+        </button>
+        <nav>
+          {pages.map((p, i) => {
+            const Icon = icons[i];
+            return (
+              <React.Fragment key={p}>
+                {[0, 1, 7].includes(i) && (
+                  <h4>
+                    {t(
+                      i === 0
+                        ? "Overview"
+                        : i === 1
+                          ? "Farm tools"
+                          : "Workspace",
+                    )}
+                  </h4>
+                )}
+                <button
+                  title={t(p)}
+                  className={(page === i ? active : "") + " n" + i}
+                  onClick={() => go(i)}
+                >
+                  <Icon size={20} />
+                  <span>{t(p)}</span>
+                  {i === 2 && <Sparkles size={15} className="star" />}
+                </button>
+              </React.Fragment>
+            );
+          })}
+        </nav>
+        {farmSwitch}
+      </aside>
+      <div className="body">
+        <header>
+          <button
+            aria-label="Menu"
+            className="menu icon"
+            onClick={() => setMenu(true)}
+          >
+            <Menu />
+          </button>
+          <button
+            aria-label="Toggle sidebar"
+            className="collapse icon"
+            onClick={() => collapse(!collapsed)}
+          >
+            <PanelLeft size={19} />
+          </button>
+          {location}
+          <div className="fill" />
+          {language}
+          <button
+            className="bell icon"
+            aria-label={t("Notifications")}
+            onClick={() => modalOpen("notifications")}
+          >
+            <Bell size={21} />
+            {pending.length > 0 && <i />}
+          </button>
+          <button
+            className="avatar"
+            title={t("Profile")}
+            onClick={() => editFarm()}
+          >
+            {(book.name || "Farmer").slice(0, 1).toUpperCase()}
+          </button>
+        </header>
+        <main>
+          {!online && (
+            <div className="row">
+              <WifiOff size={18} />
+              {t("Offline")}
+            </div>
+          )}
+          {sync && sync !== "Saving…" && (
+            <div className="notice">
+              {sync}
+              {btn(
+                "Try again",
+                RefreshCw,
+                () => (ready.current ? flush() : window.location.reload()),
+                "icon",
+              )}
+            </div>
+          )}
+          <div className="between top">
+            <h1>
+              {page === 0
+                ? t(
+                    hour < 12
+                      ? "Good morning"
+                      : hour < 17
+                        ? "Good afternoon"
+                        : "Good evening",
+                  ) +
+                  ", " +
+                  (book.name.split(" ")[0] || t("Farmer")) +
+                  "!"
+                : t(pages[page])}
+            </h1>
+            {page === 0 ? (
+              <span className="row date">
+                <CalendarDays size={18} />
+                {now &&
+                  date(day, {
+                    weekday: "long",
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  })}
+              </span>
+            ) : page === 2 ? (
+              btn(
+                "New chat",
+                Plus,
+                () => {
+                  C("");
+                  M("");
+                  Context("");
+                  I("");
+                },
+                "light",
+              )
+            ) : page === 7 ? (
+              actions
+            ) : page === 3 ? (
+              location
+            ) : null}
+          </div>
+          {!modal && alert}
+          {page === 0 && (
+            <>
+              {weather}
+              <h2 className="sub">{t("Quick actions")}</h2>
+              <section className="actions">{quick}</section>
+              <section className="split">
+                {askBox}
+                {taskBox}
+              </section>
+              {reports.length > 0 && (
+                <section className="panel">
+                  <div className="between">
+                    {title("Latest reports")}
+                    <button onClick={() => go(8)}>{t("View all")}</button>
+                  </div>
+                  {reports.slice(0, 3).map(rowReport)}
+                </section>
+              )}
+            </>
+          )}
+          {page === 1 && (
+            <section className="split">
+              <div className="panel">
+                <h2>{t("Upload crop photo")}</h2>
+                <p>
+                  {t(
+                    "Take a clear photo in daylight. Include the whole leaf and any damage.",
+                  )}
+                </p>
+                <div
+                  className="drop"
+                  onDragOver={(e) => e.preventDefault()}
+                  onDrop={(e) => {
+                    e.preventDefault();
+                    upload(e.dataTransfer.files[0]);
+                  }}
+                >
+                  {image ? (
+                    <img src={image} alt="Crop preview" />
+                  ) : (
+                    <span className="art pos0" />
+                  )}
+                  <div className="row wrap">
+                    {fileInput(
+                      image ? "Change photo" : "Choose image",
+                      ImagePlus,
+                    )}
+                    {fileInput("Camera", Camera, true)}
+                    {image &&
+                      btn(
+                        "Remove",
+                        X,
+                        () => {
+                          M("");
+                          Y("");
+                        },
+                        "icon",
+                      )}
+                  </div>
+                </div>
+                <label>
+                  {t("Symptoms or crop name")}
+                  <textarea
+                    maxLength={1200}
+                    rows={2}
+                    value={symptoms}
+                    placeholder={t("Optional")}
+                    onChange={(e) => Z(e.target.value)}
+                  />
+                </label>
+                <label className="row">
+                  <input
+                    type="checkbox"
+                    checked={mode}
+                    onChange={(e) => Mode(e.target.checked)}
+                  />
+                  {t("Local analysis")} · MobileNetV2
+                </label>
+                <p>
+                  {mode
+                    ? "Use a single supported leaf. First use downloads the model and runtime. The photo stays on your device until the thumbnail syncs."
+                    : "Gemini receives the compressed photo and your notes. Keep people and personal information out of the frame."}
+                </p>
+                <button
+                  disabled={!image || !!busy}
+                  className="primary"
+                  onClick={analyze}
+                >
+                  <ScanLine size={19} />
+                  {t("Analyze photo")}
+                </button>
+                {working}
+              </div>
+              <div className="stack">
+                <div className="panel">
+                  <h2 className="row">
+                    <ShieldCheck />
+                    {t("Crop check")}
+                  </h2>
+                  <p>
+                    {t(
+                      "Preliminary screening only. Confirm with a local agronomist.",
+                    )}
+                  </p>
+                  <details>
+                    <summary>MobileNetV2 · 38 classes</summary>
+                    <p>
+                      Apple, blueberry, cherry, maize, grape, orange, peach,
+                      bell pepper, potato, raspberry, soybean, squash,
+                      strawberry and tomato. Only selected conditions per plant.
+                      Other subjects can be misclassified.
+                    </p>
+                    <a href={model} target="_blank" rel="noreferrer">
+                      Model card and terms
+                    </a>
+                  </details>
+                </div>
+                <div className="panel">
+                  {title("History")}
+                  {reports
+                    .filter((x) => x.kind === "Crop Doctor")
+                    .slice(0, 5)
+                    .map(rowReport)}
+                  {!reports.some((x) => x.kind === "Crop Doctor") && (
+                    <p>{t("No reports yet")}</p>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
+          {page === 2 && (
+            <section className="chatlayout">
+              <div className="panel chat">
+                <div className="scroll">
+                  {!messages.length && !busy && (
+                    <div className="welcome">
+                      <span className="spark">
+                        <Sparkles />
+                      </span>
+                      {title("How can I help your farm today?")}
+                      <p>{t("Start typing or use the microphone.")}</p>
+                      {prompts}
+                    </div>
+                  )}
+                  {messages.map((e) => (
+                    <React.Fragment key={e.id}>
+                      <div className="bubble me">
+                        {e.thumb && <img width={75} src={e.thumb} alt="" />}
+                        {e.title}
+                      </div>
+                      <div className="bubble">
+                        <b className="row">
+                          <Sparkles size={17} />
+                          Mitra
+                        </b>
+                        {paragraphs(e.detail)}
+                        <div>{readingBtn(e.detail)}</div>
+                      </div>
+                    </React.Fragment>
+                  ))}
+                  {busy === "chat" && <div className="bubble me">{input}</div>}
+                  {working}
+                  <div ref={bottom} />
+                </div>
+                {context && (
+                  <small>
+                    {t("Ask a follow-up")} · {context.slice(0, 70)}
+                  </small>
+                )}
+                {compose}
+                <small>
+                  Gemini · Uses farm details, recent reports and forecast when
+                  available. Verify important advice locally.
+                </small>
+              </div>
+              <div className="panel threads">
+                {title("Chat history")}
+                {!chats.length && <p>{t("No conversations yet")}</p>}
+                {chats
+                  .filter(
+                    (e, i) => chats.findIndex((a) => a.kind === e.kind) === i,
+                  )
+                  .map((e) => (
+                    <div key={e.id} className="task">
+                      <button
+                        className="fill text"
+                        onClick={() => {
+                          C(e.kind.slice(5));
+                          Context("");
+                        }}
+                      >
+                        {e.title.slice(0, 45)}
+                        <small>{date(e.date)}</small>
+                      </button>
+                      {btn(
+                        "Clear chat",
+                        Trash2,
+                        () => {
+                          A(e);
+                          modalOpen("remove");
+                        },
+                        "icon",
+                      )}
+                    </div>
+                  ))}
+                <details>
+                  <summary>Offline field guide</summary>
+                  <p>
+                    For yellow leaves, note which leaves changed first. Check
+                    root moisture and drainage, photograph both sides and
+                    compare nearby plants before assuming a nutrient shortage.
+                  </p>
+                  <p>
+                    For irrigation, check the root zone and your crop’s growth
+                    stage. Avoid working saturated ground.
+                  </p>
+                </details>
+              </div>
+            </section>
+          )}
+          {page === 3 && (
+            <>
+              {weather}
+              {d && (
+                <>
+                  <div className="panel">
+                    {title("Farming outlook")}
+                    <p>
+                      {werr
+                        ? t("Saved forecast")
+                        : advisory(d).map((x, i) => (
+                            <span className="tip" key={i}>
+                              {t(x)}
+                            </span>
+                          ))}
+                    </p>
+                    <small>
+                      Open-Meteo · {c.time.replace("T", " ")} · {w.timezone} ·
+                      Field planning estimates
+                    </small>
+                  </div>
+                  <div className="panel">
+                    {title("7-day forecast")}
+                    <section className="days">
+                      {d.time.map((s: string, i: number) => (
+                        <div key={s}>
+                          <b>
+                            {i
+                              ? date(s, { weekday: "short", day: "numeric" })
+                              : t("Today")}
+                          </b>
+                          <Sky code={d.weather_code[i]} size={35} />
+                          <strong>
+                            {Math.round(d.temperature_2m_max[i])}° /{" "}
+                            {Math.round(d.temperature_2m_min[i])}°
+                          </strong>
+                          <small>{d.precipitation_sum[i]} mm</small>
+                          <div className="row">
+                            <Droplets size={14} />
+                            {d.precipitation_probability_max[i] ?? "–"}%
+                          </div>
+                        </div>
+                      ))}
+                    </section>
+                    <div className="row wrap">
+                      <Sunrise />
+                      {d.sunrise[0].slice(-5)} <Sunset />
+                      {d.sunset[0].slice(-5)} · UV {d.uv_index_max[0]} · ET₀{" "}
+                      {d.et0_fao_evapotranspiration[0]} mm
+                    </div>
+                  </div>
+                  <div className="panel">
+                    {title("Hourly forecast")}
+                    <section className="days hours">
+                      {w.hourly.time.map((s: string, i: number) =>
+                        s >= c.time.slice(0, 13) + ":00" &&
+                        i < Number(c.time.slice(11, 13)) + 24 ? (
+                          <div key={s}>
+                            {s.slice(-5)}
+                            <Sky code={w.hourly.weather_code[i]} />
+                            <b>{Math.round(w.hourly.temperature_2m[i])}°</b>
+                            <small>
+                              {w.hourly.precipitation_probability[i]}%
+                            </small>
+                          </div>
+                        ) : null,
+                      )}
+                    </section>
+                    <a
+                      href="https://open-meteo.com/"
+                      target="_blank"
+                      rel="noreferrer"
+                    >
+                      Weather data by Open-Meteo
+                    </a>
+                  </div>
+                </>
+              )}
+            </>
+          )}
+
+          {page === 4 && (
+            <section className="split">
+              <form
+                className="panel"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  soilReport();
+                }}
+              >
+                {title("Soil test")}
+                <p>
+                  {t("Enter the readings from your soil test.")} Use available
+                  elemental N, P and K in kg/ha. Do not enter ppm, P₂O₅ or K₂O.
+                </p>
+                {fileInput("Upload soil report", ImagePlus, false, true)}
+                {working}
+                <small>
+                  Gemini · JPG, PNG or PDF. Hide name, address and IDs before
+                  uploading.
+                </small>
+                <div className="grid">
+                  {keys.map((k, i) => (
+                    <label key={k}>
+                      {t(fields[i])}
+                      {i ? " (kg/ha)" : ""}
+                      <input
+                        type="number"
+                        step="any"
+                        min={i ? 0 : 1}
+                        max={i ? 4000 : 14}
+                        required
+                        value={soil[k] || ""}
+                        onChange={(e) => Soil({ ...soil, [k]: e.target.value })}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <button className="primary" disabled={!!busy}>
+                  <FlaskConical size={18} />
+                  {t("Analyze soil")}
+                </button>
+              </form>
+              <div className="stack">
+                <div className="panel">
+                  {title("Nutrient report")}
+                  {["n", "p", "k"].map((k, i) => (
+                    <div className="nutrient" key={k}>
+                      <div className="between">
+                        <b>{t(fields[i + 1])}</b>
+                        {soil[k] ? t(rank(+soil[k], i)) : "–"}
+                      </div>
+                      <div className="track">
+                        <div
+                          style={{
+                            width:
+                              Math.min(
+                                100,
+                                (+soil[k] / bounds[i][1]) * 80 || 0,
+                              ) + "%",
+                          }}
+                        />
+                      </div>
+                      <small>
+                        {t("Medium")} · {bounds[i].join(" – ")} kg/ha
+                      </small>
+                    </div>
+                  ))}
+                  <a
+                    href="https://agritech.tnau.ac.in/agriculture/agri_soil_rating.html"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    TNAU soil rating chart
+                  </a>
+                  <p>
+                    General reference for Tamil Nadu. Use local laboratory
+                    recommendations for rates and timing.
+                  </p>
+                </div>
+                <div className="panel">
+                  {title("History")}
+                  {reports
+                    .filter((x) => x.kind === "Soil analysis")
+                    .slice(0, 4)
+                    .map(rowReport)}
+                </div>
+              </div>
+            </section>
+          )}
+          {page === 5 && (
+            <section className="split">
+              <form
+                className="panel"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  Matches(match(season, +water, +ph));
+                }}
+              >
+                {title("Crop selection")}
+                <p>
+                  Compare eight crops using broad Indian season, water and pH
+                  guidelines. This rule-based shortlist needs a local variety
+                  and climate check.
+                </p>
+                <label>
+                  {t("Season")}
+                  <select
+                    value={season}
+                    onChange={(e) => {
+                      Season(e.target.value);
+                      Matches(undefined);
+                    }}
+                  >
+                    {["Kharif", "Rabi", "Summer"].map((x) => (
+                      <option key={x}>{x}</option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t("Water supply")}
+                  <select
+                    value={water}
+                    onChange={(e) => {
+                      Water(e.target.value);
+                      Matches(undefined);
+                    }}
+                  >
+                    {["Limited", "Moderate", "Abundant"].map((x, i) => (
+                      <option key={x} value={i + 1}>
+                        {t(x)}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label>
+                  {t("Soil pH")}
+                  <input
+                    step="any"
+                    type="number"
+                    required
+                    min={1}
+                    max={14}
+                    value={ph}
+                    onChange={(e) => {
+                      Ph(e.target.value);
+                      Matches(undefined);
+                    }}
+                  />
+                </label>
+                <button className="primary">
+                  <Sprout size={18} />
+                  {t("Find crops")}
+                </button>
+              </form>
+              <div className="panel">
+                {title("Crop recommendations")}
+                {matches ? (
+                  matches.length ? (
+                    <>
+                      {matches.map((x) => (
+                        <div className="rec" key={x[0]}>
+                          <b>{x[0]}</b>
+                          <small>
+                            {x[1]} · pH {x[3]}–{x[4]} ·{" "}
+                            {t(["", "Limited", "Moderate", "Abundant"][x[2]])}
+                          </small>
+                          <p>{x[5]}</p>
+                        </div>
+                      ))}
+                      {btn(
+                        "Save report",
+                        Bookmark,
+                        () =>
+                          makeReport(
+                            "Crop planner",
+                            matches.map((x) => x[0]).join(", "),
+                            season +
+                              " · pH " +
+                              ph +
+                              " · " +
+                              t(
+                                ["", "Limited", "Moderate", "Abundant"][+water],
+                              ) +
+                              "\n\n" +
+                              matches
+                                .map((x) => x[0] + " · " + x[5])
+                                .join("\n\n"),
+                          ),
+                        "light",
+                      )}
+                    </>
+                  ) : (
+                    <p>
+                      {t("No results")} · No listed crop meets all three
+                      conditions.
+                    </p>
+                  )
+                ) : (
+                  <div className="welcome">
+                    <span className="art pos2" />
+                    <p>{t("Find suitable crops")}</p>
+                  </div>
+                )}
+              </div>
+            </section>
+          )}
+          {page === 6 && (
+            <>
+              <div className="row wrap">
+                <input
+                  className="fill"
+                  type="search"
+                  value={search}
+                  onChange={(e) => SearchText(e.target.value)}
+                  placeholder={t("Find a scheme")}
+                />
+                {btn(
+                  "Bookmarked",
+                  Bookmark,
+                  () => Stars(!stars),
+                  stars ? "primary" : "light",
+                )}
+              </div>
+              <p>
+                India · Check current eligibility, documents and application
+                dates with the official agency before applying.
+              </p>
+              <section className="schemeGrid">
+                {schemes
+                  .filter(
+                    (x) =>
+                      x
+                        .join(" ")
+                        .toLowerCase()
+                        .includes(search.toLowerCase()) &&
+                      (!stars || book.stars.includes(x[0])),
+                  )
+                  .map(([title, type, info, url]) => (
+                    <div key={title} className="panel">
+                      <div className="between">
+                        <Landmark />
+                        {btn(
+                          "Bookmark " + title,
+                          Bookmark,
+                          () =>
+                            change({
+                              ...book,
+                              stars: book.stars.includes(title)
+                                ? book.stars.filter((a) => a !== title)
+                                : [...book.stars, title],
+                            }),
+                          book.stars.includes(title)
+                            ? "icon primary"
+                            : "icon light",
+                        )}
+                      </div>
+                      <h2>{title}</h2>
+                      <small>{type}</small>
+                      <p>{info}</p>
+                      <a href={url} target="_blank" rel="noreferrer">
+                        {t("Visit official site")}
+                      </a>
+                    </div>
+                  ))}
+                {!schemes.some(
+                  (x) =>
+                    x.join(" ").toLowerCase().includes(search.toLowerCase()) &&
+                    (!stars || book.stars.includes(x[0])),
+                ) && t("No results")}
+              </section>
+            </>
+          )}
+          {page === 7 && (
+            <>
+              <section className="split">
+                <div className="panel">
+                  <div className="between">
+                    <h2>{t(f.name)}</h2>
+                    {btn("Edit", Pencil, () => editFarm())}
+                  </div>
+                  <p>
+                    {[f.place, f.area, f.crop, f.soil, f.water]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </p>
+                  <div className="row wrap">
+                    {btn(
+                      "Switch farm",
+                      Tractor,
+                      () => modalOpen("farms"),
+                      "light",
+                    )}
+                    {btn("Add farm", Plus, () => editFarm(true), "light")}
+                  </div>
+                </div>
+                <div className="panel">
+                  {title("Farm records")}
+                  <div className="totals">
+                    {totals.map((n, i) => (
+                      <div key={i}>
+                        <small>{t(["Income", "Expenses", "Balance"][i])}</small>
+                        <h2>
+                          ₹
+                          {n.toLocaleString(code, { maximumFractionDigits: 2 })}
+                        </h2>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </section>
+              <section className="split">
+                <div className="panel">
+                  {title("All tasks")}
+                  {!tasks.length && suggest()}
+                  {tasks.filter((x) => !x.done).map(listTask)}
+                  {tasks.some((x) => x.done) && (
+                    <>
+                      <p>{t("Completed")}</p>
+                      {tasks.filter((x) => x.done).map(listTask)}
+                    </>
+                  )}
+                </div>
+                <div className="panel">
+                  {title("Farm activities")}
+                  {!items.some((x) =>
+                    ["Income", "Expenses", "Field notes", "Crop"].includes(
+                      x.kind,
+                    ),
+                  ) && <p>{t("Add entry")}</p>}
+                  {items
+                    .filter((x) =>
+                      ["Income", "Expenses", "Field notes", "Crop"].includes(
+                        x.kind,
+                      ),
+                    )
+                    .sort(byDate)
+                    .reverse()
+                    .map((e) => (
+                      <div className="task" key={e.id}>
+                        <div className="fill">
+                          {e.title}
+                          <small>
+                            {date(e.date)} · {t(e.kind)}
+                          </small>
+                        </div>
+                        {e.amount ? "₹" + e.amount : ""}
+                        {btn("Edit", Pencil, () => add(e.kind, e), "icon")}
+                      </div>
+                    ))}
+                </div>
+              </section>
+            </>
+          )}
+          {page === 8 && (
+            <div className="panel">
+              <div className="pills">
+                {["All", "Crop Doctor", "Soil analysis", "Crop planner"].map(
+                  (x) => (
+                    <button
+                      key={x}
+                      className={history === x ? "sel" : ""}
+                      onClick={() => G(x)}
+                    >
+                      {t(x)}
+                    </button>
+                  ),
+                )}
+              </div>
+              {reports
+                .filter((e) => history === "All" || history === e.kind)
+                .map(rowReport)}
+              {!reports.some(
+                (e) => history === "All" || history === e.kind,
+              ) && <p>{t("No reports yet")}</p>}
+            </div>
+          )}
+          {page === 9 && (
+            <section className="split">
+              <div className="panel">
+                {title("Profile")}
+                <div className="task">
+                  <span className="fill">{book.name || t("Farmer")}</span>
+                  {btn("Edit", Pencil, () => editFarm())}
+                </div>
+                <div className="task">
+                  {t("Language")}
+                  <div className="fill" />
+                  {language}
+                </div>
+                <label className="task">
+                  {t("Dark mode")}
+                  <input
+                    type="checkbox"
+                    checked={dark}
+                    onChange={() => {
+                      store("ag-dark", !dark);
+                      D(!dark);
+                    }}
+                  />
+                </label>
+                {farmSwitch}
+              </div>
+              <div className="panel">
+                {title("Farm records")}
+                <p>
+                  Offline copies stay in this browser. Use a personal device. AI
+                  requests send selected images, messages and relevant farm
+                  context to Gemini. Location searches and farm coordinates use
+                  Open-Meteo.
+                </p>
+                <div className="row wrap">
+                  {btn(
+                    "Export data",
+                    Download,
+                    () => {
+                      const a = document.createElement("a");
+                      a.href = URL.createObjectURL(
+                        new Blob([JSON.stringify(book, null, 2)], {
+                          type: "application/json",
+                        }),
+                      );
+                      a.download = "AgroMitra-" + day + ".json";
+                      a.click();
+                      setTimeout(() => URL.revokeObjectURL(a.href), 3000);
+                    },
+                    "light",
+                  )}
+                  {!local && (
+                    <a
+                      href="/signout-with-chatgpt?return_to=/"
+                      target="_top"
+                      onClick={() => localStorage.clear()}
+                    >
+                      {t("Sign out")}
+                    </a>
+                  )}
+                </div>
+              </div>
+            </section>
+          )}
+        </main>
+        <footer>
+          {t("AgroMitra assistant")} ·{" "}
+          {t("Preliminary screening only. Confirm with a local agronomist.")}
+        </footer>
+      </div>
+      <div className="mobileNav">
+        {[0, 1, 2, 3, 7].map((i, j) => {
+          const Icon = icons[i];
+          return (
+            <button
+              key={i}
+              onClick={() => go(i)}
+              className={i === page ? "sel" : ""}
+            >
+              <Icon size={21} />
+              {t(["Home", "Crop scan", "Ask Mitra", "Weather", "Farm"][j])}
+            </button>
+          );
+        })}
+      </div>
+      {modal && (
+        <div
+          className="overlay"
+          onMouseDown={(e) => {
+            if (e.target === e.currentTarget && !busy) setModal("");
+          }}
+        >
+          <div className="dialog panel" role="dialog" aria-modal="true">
+            <div className="between">
+              <h2>
+                {t(
+                  (
+                    {
+                      profile: "Farm profile",
+                      task: entry.id
+                        ? "Edit"
+                        : entry.kind === "Task"
+                          ? "Add task"
+                          : "Add entry",
+                      location: "Farm location",
+                      farms: "Your farms",
+                      notifications: "Notifications",
+                      remove: "Delete",
+                      report: report?.kind || "Report",
+                    } as Record<string, string>
+                  )[modal],
+                )}
+              </h2>
+              {btn(
+                "Close",
+                X,
+                () => {
+                  setModal("");
+                  window.speechSynthesis?.cancel();
+                },
+                "icon",
+              )}
+            </div>
+            {alert}
+            {working}
+            {modal === "profile" && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  change({
+                    ...book,
+                    name: name.trim(),
+                    active: profile.id,
+                    farms: book.farms.some((a) => a.id === profile.id)
+                      ? book.farms.map((a) =>
+                          a.id === profile.id
+                            ? { ...profile, items: a.items }
+                            : a,
+                        )
+                      : [...book.farms, profile],
+                  });
+                  setModal("");
+                  if (f.id !== profile.id) {
+                    C("");
+                    go(7);
+                  }
+                }}
+              >
+                <label>
+                  {t("Your name")}
+                  <input
+                    maxLength={40}
+                    value={name}
+                    onChange={(e) => J(e.target.value)}
+                  />
+                </label>
+                <div className="grid">
+                  {(["name", "area", "crop", "soil", "water"] as const).map(
+                    (k, i) => (
+                      <label key={k}>
+                        {t(
+                          [
+                            "Farm name",
+                            "Farm area",
+                            "Current crops",
+                            "Soil type",
+                            "Irrigation",
+                          ][i],
+                        )}
+                        <input
+                          maxLength={80}
+                          required={!i}
+                          value={profile[k]}
+                          placeholder={i === 1 ? "2 acres" : ""}
+                          onChange={(e) =>
+                            F({ ...profile, [k]: e.target.value })
+                          }
+                        />
+                      </label>
+                    ),
+                  )}
+                </div>
+                <small>
+                  {profile.place} · Change location from the top bar after
+                  saving.
+                </small>
+                <button className="primary">{t("Save changes")}</button>
+              </form>
+            )}
+            {modal === "farms" && (
+              <>
+                {book.farms.map((a) => (
+                  <button
+                    key={a.id}
+                    className="task full"
+                    onClick={() => switchTo(a.id)}
+                  >
+                    <Tractor size={20} />
+                    <span className="fill text">
+                      {t(a.name)}
+                      <small>{a.place}</small>
+                    </span>
+                    {a.id === f.id && <Check size={20} />}
+                  </button>
+                ))}
+                {btn("Add farm", Plus, () => editFarm(true), "primary")}
+              </>
+            )}
+            {modal === "notifications" && (
+              <>
+                {pending.length ? (
+                  pending.map(listTask)
+                ) : (
+                  <p>{t("No pending tasks")}</p>
+                )}
+                {d && !werr && advisory(d).map((x) => <p key={x}>{t(x)}</p>)}
+                {btn("Add task", Plus, () => add("Task"), "primary")}
+              </>
+            )}
+            {modal === "location" && (
+              <>
+                <p>
+                  {t(f.name)} · {f.place}
+                </p>
+                <form
+                  className="row"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    run("places", async () => {
+                      H(false);
+                      U([]);
+                      const r = await api(
+                        "places?q=" + encodeURIComponent(place),
+                      );
+                      H(true);
+                      U(r.results || []);
+                    });
+                  }}
+                >
+                  <input
+                    autoFocus
+                    required
+                    minLength={2}
+                    value={place}
+                    placeholder={t("Search city or village")}
+                    onChange={(e) => P(e.target.value)}
+                  />
+                  <button className="primary icon" aria-label={t("Search")}>
+                    <Search size={20} />
+                  </button>
+                </form>
+                {results.map((a) => (
+                  <button
+                    className="task full text"
+                    key={a.id}
+                    onClick={() =>
+                      selectPlace(
+                        a.latitude,
+                        a.longitude,
+                        [a.name, a.admin1].filter(Boolean).join(", "),
+                      )
+                    }
+                  >
+                    {[a.name, a.admin1, a.country].filter(Boolean).join(", ")}
+                  </button>
+                ))}
+                {searched && !results.length && <p>{t("No results")}</p>}
+                {btn(
+                  "Use my location",
+                  Navigation,
+                  () => {
+                    if (!navigator.geolocation)
+                      return T("Location unavailable");
+                    navigator.geolocation.getCurrentPosition(
+                      (p) =>
+                        selectPlace(
+                          p.coords.latitude,
+                          p.coords.longitude,
+                          p.coords.latitude.toFixed(3) +
+                            "°, " +
+                            p.coords.longitude.toFixed(3) +
+                            "°",
+                        ),
+                      () => T("Location unavailable. Search by town."),
+                      { timeout: 12000 },
+                    );
+                  },
+                  "light",
+                )}
+              </>
+            )}
+            {modal === "task" && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  if (!entry.title.trim()) return;
+                  record({
+                    ...entry,
+                    id: entry.id || uid(),
+                    amount: ["Income", "Expenses"].includes(entry.kind)
+                      ? entry.amount
+                      : undefined,
+                  });
+                  setModal("");
+                }}
+              >
+                <label>
+                  {t("Record type")}
+                  <select
+                    value={entry.kind}
+                    onChange={(e) => A({ ...entry, kind: e.target.value })}
+                  >
+                    {["Task", "Income", "Expenses", "Field notes", "Crop"].map(
+                      (x) => (
+                        <option value={x} key={x}>
+                          {t(x)}
+                        </option>
+                      ),
+                    )}
+                  </select>
+                </label>
+                <label>
+                  {t(entry.kind === "Task" ? "Task name" : "Description")}
+                  <input
+                    autoFocus
+                    maxLength={140}
+                    required
+                    value={entry.title}
+                    onChange={(e) => A({ ...entry, title: e.target.value })}
+                  />
+                </label>
+                <label>
+                  {t(entry.kind === "Crop" ? "Planting date" : "Date")}
+                  <input
+                    type="date"
+                    min="1990-01-01"
+                    max="2100-12-31"
+                    required
+                    value={entry.date}
+                    onChange={(e) => A({ ...entry, date: e.target.value })}
+                  />
+                </label>
+                {["Income", "Expenses"].includes(entry.kind) && (
+                  <label>
+                    {t("Amount (₹)")}
+                    <input
+                      type="number"
+                      min=".01"
+                      step=".01"
+                      required
+                      value={entry.amount || ""}
+                      onChange={(e) => A({ ...entry, amount: +e.target.value })}
+                    />
+                  </label>
+                )}
+                <label>
+                  {t("Field notes")}
+                  <textarea
+                    maxLength={1500}
+                    value={entry.detail}
+                    onChange={(e) => A({ ...entry, detail: e.target.value })}
+                  />
+                </label>
+                <div className="row">
+                  <button className="primary">{t("Save")}</button>
+                  {entry.id && btn("Delete", Trash2, () => modalOpen("remove"))}
+                </div>
+              </form>
+            )}
+            {modal === "remove" && (
+              <>
+                <p>
+                  {t("Delete")} · {entry.title}?
+                </p>
+                <div className="row">
+                  {btn(
+                    "Delete",
+                    Trash2,
+                    () => {
+                      if (entry.kind.startsWith("Chat:")) {
+                        patch({
+                          items: items.filter((x) => x.kind !== entry.kind),
+                        });
+                        C("");
+                      } else record(entry, true);
+                      setModal("");
+                    },
+                    "primary",
+                  )}
+                  {btn("Cancel", X, () => setModal(""))}
+                </div>
+              </>
+            )}
+            {modal === "report" && report && (
+              <>
+                <p>
+                  {t(f.name)} · {report.date} · {report.title}
+                </p>
+                {report.thumb && (
+                  <img width="130" src={report.thumb} alt="Crop" />
+                )}
+                <div className="answer">
+                  {paragraphs(translated || report.detail)}
+                </div>
+                <small>
+                  {t(
+                    "Preliminary screening only. Confirm with a local agronomist.",
+                  )}
+                </small>
+                <div className="row wrap">
+                  {readingBtn(translated || report.detail)}
+                  {btn(
+                    "Translate",
+                    Languages,
+                    () =>
+                      run("translate", async () =>
+                        Translated(await ai("translate", report.detail)),
+                      ),
+                    "light",
+                  )}
+                  {language}
+                  {btn(
+                    "Print / Save PDF",
+                    Printer,
+                    () => window.print(),
+                    "light",
+                  )}
+                  {btn(
+                    "Ask a follow-up",
+                    MessagesSquare,
+                    () => {
+                      C("");
+                      I("");
+                      Context(report.detail);
+                      go(2);
+                    },
+                    "primary",
+                  )}
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
