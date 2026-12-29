@@ -104,7 +104,7 @@ function deviceKey() {
   }
   return memoryToken;
 }
-export async function api(route: string, body?: unknown) {
+export async function api(route: string, body?: unknown, signal?: AbortSignal) {
   const headers: Record<string, string> = {};
   if (route === "ai" || route === "book")
     headers["X-Agro-Device"] = deviceKey();
@@ -113,6 +113,7 @@ export async function api(route: string, body?: unknown) {
     body
       ? {
           method: "POST",
+          signal,
           headers: { ...headers, "content-type": "application/json" },
           body: JSON.stringify(body),
         }

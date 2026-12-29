@@ -36,7 +36,7 @@ flowchart LR
 - app/farm.ts holds the weather rules, place-independent crop filters, TNAU nutrient bands, schemes and image processing. Edit the arrays here to revise screening ranges or directory entries. DM Sans is bundled under its accompanying font license. The farm and action illustrations are generated artwork.
 - app/api/[op]/route.ts validates the requests and sends outbound requests from the Worker. The client creates an anonymous random key and stores it in browser storage. The API hashes the key to select a notebook. No ChatGPT account is needed.
 - db/schema.ts defines farm_books and ai_usage. One book per browser profile contains versioned farm records, reports, task dates, ledger entries, chat threads and bookmarks. Each write compares the current version. AI calls are limited to twelve per browser per minute with shared limits of 60 per minute and 600 per UTC day. The package includes the SQL migration and Drizzle metadata.
-- public/sw.js caches the shell and static resources in production. Voice features depend on browser, microphone permissions, installed voices and, for some speech services, connectivity.
+- public/sw.js caches the shell and static resources in production. Voice capture uses AudioWorklet and Gemini. Playback uses bundled voice data.
 
 ## API
 
@@ -51,7 +51,7 @@ Use the same origin as the page. The app supplies the X-Agro-Device access token
 | GET /api/weather?lat=18.52&lon=73.85 | Current conditions, hourly and daily local forecast |
 | POST /api/ai | task of chat, scan, translate or extract, question, lang, context and optional data URL image. Returns answer and model |
 
-The database caps one book at 1.55 MB, 20 farms and 400 records per farm. Export records in Settings before deleting old reports. In the event of a revision conflict, export the device copy, preserve the latest server data and reconcile edits manually. Browser storage is device-local and may be cleared. Use a private device. Browsers do not share notebooks. Clearing site data loses access to the synced guest notebook. Anyone sharing your browser profile can see its records. Export your data first. Existing private deployment records stay separate from public notebooks. Report thumbnails are saved with the book. The app sends attachments to Gemini for online analysis. Remove personal data before uploading. Browser voice recognition may use the device vendor’s service.
+The database caps one book at 1.55 MB, 20 farms and 400 records per farm. Export records in Settings before deleting old reports. In the event of a revision conflict, export the device copy, preserve the latest server data and reconcile edits manually. Browser storage is device-local and may be cleared. Use a private device. Browsers do not share notebooks. Clearing site data loses access to the synced guest notebook. Anyone sharing your browser profile can see its records. Export your data first. Existing private deployment records stay separate from public notebooks. Report thumbnails are saved with the book. The app sends attachments to Gemini for online analysis. Remove personal data before uploading. Recorded questions are sent to Gemini when recording stops.
 
 ## Deployment and operations
 
@@ -73,4 +73,13 @@ New visitors choose a language on first use. The globe button and Settings reope
 
 The clock uses device time in the farm forecast time zone. The default Pune location uses India time. Without a known farm zone the device zone is used. The clock refreshes each second and on returning to a background tab. Greetings change at 05:00, 12:00, 17:00 and 21:00. Bundled calendar names cover browsers with limited locale support.
 
-Translations, calendar names and script fonts are local assets. Allow one complete online load and service worker activation for offline use. New forecasts, AI chat and remote analysis require network access. Audio availability depends on browser support and installed regional voices. Typed input and readable text stay available.
+Translations, calendar names and script fonts are local assets. Allow one complete online load and service worker activation for offline use. New forecasts, AI chat and remote analysis require network access. Recording requires HTTPS, microphone permission, a modern browser and a connection. Playback uses Web Audio with a bundled eSpeak NG module independent of phone voices. Typed input and readable text stay available.
+
+## Voice interaction
+The speaker on each language card plays the localized introduction. Settings and a new chat also provide replay. Tap the microphone, choose Start recording, speak, then choose Stop. Stopping or reaching 30 seconds sends a mono 16 kHz WAV to Gemini for transcription. Cancel before stopping to discard. Leaving the tab releases the microphone. Review and edit the transcribed question before sending it. Dictated questions play their answer automatically. Use Listen or Stop for any text response. Only submitted text and replies enter the notebook. The service does not save audio in the database. Provider terms apply to transcription.
+
+The audio module in public/speech is an independent eSpeak NG web worker with twelve selected language packs, licensed under GPLv3 or later. See COPYING.txt and SOURCE.txt in that directory. The introduction MP3s use the corresponding Meet Mitra texts. The worker and data are cached after use. The generated voices can sound synthetic. Confirm local pronunciations, numbers and regional terminology with speakers of each language.
+
+## Place names
+GPS and previously saved coordinate labels use local nearest-place matching from compressed regional GeoNames data. See public/places/NOTICE.txt. Only the approximate region tile is downloaded for lookup. Weather still uses the chosen latitude and longitude. Tap the location and choose Name this location to correct a label without moving the farm. Search selects a new place and moves the farm. Close matches may differ from administrative boundaries.
+

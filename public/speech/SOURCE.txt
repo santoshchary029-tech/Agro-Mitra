@@ -1,0 +1,5 @@
+eSpeak NG, GNU GPLv3 or later. Copyright the eSpeak NG authors and contributors.
+Source code and build instructions:
+https://github.com/Echogarden/espeak-ng/tree/fork
+https://www.npmjs.com/package/@echogarden/espeak-ng-emscripten/v/0.3.5
+The distribution is modified to retain the required language data only. The speech engine runs independently inside a web worker.

@@ -8,9 +8,11 @@ import {
   greetingFor,
   localParts,
   greeting,
-  say,
   noVoice,
 } from "./preferences";
+import Microphone from "./Microphone";
+import { say, unlockAudio } from "./voice";
+import { coordinates, nearest, numericPlace } from "./places";
 import calendar from "./calendar.json";
 import React, { useEffect, useState, useRef } from "react";
 import {
@@ -230,8 +232,13 @@ export default function App() {
     [thumb, Y] = useState(""),
     [symptoms, Z] = useState("");
   const [voice, Listening] = useState(false),
-    [reading, Speaking] = useState(false),
-    rec = useRef<any>(null),
+    [reading, Speaking] = useState(""),
+    [preparing, Preparing] = useState(false),
+    [dictated, Dictated] = useState(false),
+    [customName, NamePlace] = useState(""),
+    [locating, Locating] = useState(false),
+    [lookup, Lookup] = useState(""),
+    pendingGPS = useRef(0),
     bottom = useRef<HTMLDivElement>(null);
   const [soil, Soil] = useState<Record<string, string>>({}),
     [season, Season] = useState("Kharif"),
@@ -262,7 +269,67 @@ export default function App() {
   const farmName = (farm: Farm) =>
     farm.id === "1" && farm.name === "My farm" ? t("My farm") : farm.name;
   const town = (farm: Farm) =>
-    farm.place === "Pune, Maharashtra" ? t(farm.place) : farm.place;
+    numericPlace(farm.place)
+      ? t("Farm location")
+      : farm.place === "Pune, Maharashtra"
+        ? t(farm.place)
+        : farm.place;
+  const coords = coordinates(f.lat, f.lon);
+  useEffect(() => {
+    if (!numericPlace(f.place)) return;
+    let live = true;
+    Lookup("Looking up your location…");
+    nearest(f.lat, f.lon).then((name) => {
+      if (!live) return;
+      const current = ref.current.farms.find((a) => a.id === f.id);
+      if (
+        !current ||
+        !numericPlace(current.place) ||
+        current.lat !== f.lat ||
+        current.lon !== f.lon
+      )
+        return;
+      if (name) patch({ place: name }, f.id);
+      Lookup(name ? "" : "No place found. Please enter a name.");
+    });
+    return () => {
+      live = false;
+    };
+  }, [f.id, f.place, f.lat, f.lon, online, reload]);
+  useEffect(() => {
+    if (modal !== "location") {
+      pendingGPS.current++;
+      Locating(false);
+    }
+  }, [modal]);
+  function useGPS() {
+    if (!navigator.geolocation) return T("Location unavailable");
+    const id = ++pendingGPS.current;
+    Locating(true);
+    T("");
+    navigator.geolocation.getCurrentPosition(
+      async (p) => {
+        const { latitude: lat, longitude: lon } = p.coords;
+        const name = await nearest(lat, lon);
+        if (id !== pendingGPS.current) return;
+        Locating(false);
+        if (name) {
+          selectPlace(lat, lon, name);
+          return;
+        }
+        patch({ lat, lon, place: "" });
+        NamePlace("");
+        T("No place found. Please enter a name.");
+      },
+      () => {
+        if (id === pendingGPS.current) {
+          Locating(false);
+          T("Location unavailable. Search by town.");
+        }
+      },
+      { timeout: 12000, maximumAge: 60000 },
+    );
+  }
   const updatePrefs = (pref: typeof defaults) => {
     Prefs(pref);
     store("ag-preferences", pref);
@@ -307,6 +374,7 @@ export default function App() {
   const chats = items.filter((x) => x.kind.startsWith("Chat:")),
     messages = chats.filter((x) => x.kind === "Chat:" + thread).reverse();
   const nav = (i: number) => {
+    if (i !== 0 && i !== 2) Dictated(false);
     setPage(i);
     setModal("");
     setMenu(false);
@@ -314,10 +382,9 @@ export default function App() {
     M("");
     Y("");
     Z("");
-    Speaking(false);
     window.scrollTo(0, 0);
     stopAudio();
-    rec.current?.stop();
+    Listening(false);
     if (i !== 2) Context("");
   };
   function go(i: number) {
@@ -331,6 +398,7 @@ export default function App() {
     setMenu(false);
     Translated("");
     if (s === "location") {
+      NamePlace(numericPlace(f.place) ? "" : f.place);
       H(false);
       P("");
       U([]);
@@ -444,7 +512,7 @@ export default function App() {
     window.addEventListener("online", connection);
     window.addEventListener("offline", connection);
     const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) {
         setModal("");
         setMenu(false);
       }
@@ -521,9 +589,9 @@ export default function App() {
     const timer = setInterval(fetchW, 1800000);
     return () => {
       done = true;
-      cancelAudio.current?.();
+      clearInterval(timer);
     };
-  }, [f.lat, f.lon, reload]);
+  }, [f.lat, f.lon, reload, online]);
   useEffect(() => {
     if (page === 2) bottom.current?.scrollIntoView({ block: "nearest" });
   }, [page, messages.length, busy]);
@@ -577,6 +645,8 @@ export default function App() {
     go(0);
   }
   function selectPlace(lat: number, lon: number, place: string) {
+    pendingGPS.current++;
+    T("");
     patch({ lat, lon, place });
     setModal("");
     if (f.lat !== lat || f.lon !== lon) W(undefined);
@@ -596,7 +666,7 @@ export default function App() {
   }
   function ai(task: string, question: string, img = "", extra = "") {
     const summary = {
-      location: f.place,
+      location: town(f),
       crops: f.crop,
       soil: f.soil,
       area: f.area,
@@ -624,7 +694,10 @@ export default function App() {
     }).then((x) => x.answer as string);
   }
   function ask(text = input) {
-    if (!text.trim() && !image) return;
+    if (busy || (!text.trim() && !image)) return;
+    const voiced = dictated && text === input;
+    if (voiced) unlockAudio();
+    stopAudio();
     const q = text.trim() || t("What can you see in this crop photo?"),
       id = thread || uid(),
       pic = image,
@@ -638,10 +711,17 @@ export default function App() {
     I(q);
     run("chat", async () => {
       const answer = await ai("chat", q, pic, context);
+      Dictated(false);
+      if (
+        voiced &&
+        window.location.hash === "#p2" &&
+        document.documentElement.lang === code
+      )
+        speak(answer, false, true);
       record({
         id: uid(),
         kind: "Chat:" + id,
-        title: q.slice(0, 240),
+        title: q.slice(0, 1000),
         detail: answer,
         date: day,
         thumb: small,
@@ -654,49 +734,38 @@ export default function App() {
   }
   function stopAudio() {
     cancelAudio.current?.();
-    Speaking(false);
+    cancelAudio.current = undefined;
+    Speaking("");
+    Preparing(false);
   }
-  function speak(s: string) {
+  function speak(s: string, intro = false, force = false) {
     stopAudio();
     T("");
-    if (reading) return;
-    Speaking(true);
+    if (!force && reading === s) return;
+    Speaking(s);
+    Preparing(true);
     cancelAudio.current = say(
       s,
       code,
       prefs.rate,
-      () => Speaking(false),
       () => {
-        Speaking(false);
+        Speaking("");
+        Preparing(false);
+      },
+      () => {
+        Speaking("");
+        Preparing(false);
         T(noVoice);
       },
+      intro,
+      () => Preparing(false),
     );
   }
   function listen() {
-    if (voice) {
-      rec.current?.stop();
-      return;
-    }
-    const Recognition =
-      (window as any).SpeechRecognition ||
-      (window as any).webkitSpeechRecognition;
-    if (!Recognition) {
-      T("Voice input unavailable. Please type or try Chrome.");
-      return;
-    }
-    const a = new Recognition();
-    rec.current = a;
-    a.lang = code;
-    a.onresult = (e: any) => I(e.results[0][0].transcript);
-    a.onend = () => Listening(false);
-    a.onerror = () => T("Check microphone access and language support.");
+    if (busy) return;
+    stopAudio();
+    T("");
     Listening(true);
-    try {
-      a.start();
-    } catch {
-      Listening(false);
-      T("Check microphone access and language support.");
-    }
   }
   function upload(file?: File) {
     if (file)
@@ -847,50 +916,64 @@ export default function App() {
       lang={lang}
       open={() => {
         stopAudio();
-        rec.current?.stop();
+        Listening(false);
         pick("change");
       }}
     />
   );
   const compose = (
-    <form
-      className="composer"
-      onSubmit={(e) => {
-        e.preventDefault();
-        ask();
-      }}
-    >
-      {image && (
-        <button
-          type="button"
-          onClick={() => {
-            M("");
-            Y("");
+    <>
+      {dictated && !busy && (
+        <small className="voiceHint" role="status">
+          {t("Review your question, then tap Send.")}
+        </small>
+      )}
+      <form
+        className="composer"
+        onSubmit={(e) => {
+          e.preventDefault();
+          ask();
+        }}
+      >
+        {image && (
+          <button
+            type="button"
+            onClick={() => {
+              M("");
+              Y("");
+            }}
+          >
+            <img src={thumb} width="40" alt={t("Attachment")} />
+            <X size={15} />
+          </button>
+        )}
+        {fileInput("", Paperclip)}
+        <input
+          value={input}
+          maxLength={1000}
+          disabled={!!busy}
+          placeholder={t("Ask anything about farming…")}
+          aria-label={t("Ask a question")}
+          onChange={(e) => {
+            I(e.target.value);
+            if (!e.target.value) Dictated(false);
           }}
+        />
+        {btn(
+          voice ? "Stop" : "Voice input",
+          voice ? MicOff : Mic,
+          listen,
+          "icon" + (voice ? " active" : ""),
+        )}
+        <button
+          aria-label={t("Send")}
+          disabled={!!busy}
+          className="primary icon"
         >
-          <img src={thumb} width="40" alt={t("Attachment")} />
-          <X size={15} />
+          <Send size={18} />
         </button>
-      )}
-      {fileInput("", Paperclip)}
-      <input
-        value={input}
-        maxLength={240}
-        disabled={!!busy}
-        placeholder={t("Ask anything about farming…")}
-        aria-label={t("Ask a question")}
-        onChange={(e) => I(e.target.value)}
-      />
-      {btn(
-        voice ? "Stop" : "Voice input",
-        voice ? MicOff : Mic,
-        listen,
-        "icon" + (voice ? " active" : ""),
-      )}
-      <button aria-label={t("Send")} disabled={!!busy} className="primary icon">
-        <Send size={18} />
-      </button>
-    </form>
+      </form>
+    </>
   );
   const prompts = (
     <div className="pills">
@@ -1087,9 +1170,16 @@ export default function App() {
     </button>
   ));
   const location = (
-    <button className="location" onClick={() => modalOpen("location")}>
+    <button
+      className="location"
+      onClick={() => modalOpen("location")}
+      aria-label={t("Change location") + " · " + town(f)}
+    >
       <MapPin size={19} />
-      <span>{town(f)}</span>
+      <span className="geoText" title={town(f) + " · " + coords}>
+        <b>{town(f)}</b>
+        <small>{coords}</small>
+      </span>
       <ChevronDown size={15} />
     </button>
   );
@@ -1109,11 +1199,15 @@ export default function App() {
     </div>
   );
   const title = (text: string) => <h2>{t(text)}</h2>;
-  const readingBtn = (text: string) =>
+  const readingBtn = (text: string, intro = false) =>
     btn(
-      reading ? "Stop" : "Listen",
-      reading ? Square : Volume2,
-      () => speak(text),
+      reading === text && text
+        ? "Stop"
+        : intro
+          ? "Play introduction"
+          : "Listen",
+      reading === text ? (preparing ? LoaderCircle : Square) : Volume2,
+      () => speak(text, intro),
       "light",
     );
   const active = "active";
@@ -1164,6 +1258,23 @@ export default function App() {
       }
     >
       {pickerUI}
+      {voice && (
+        <Microphone
+          lang={lang}
+          t={displayError}
+          close={() => Listening(false)}
+          submit={(answer) => {
+            Listening(false);
+            Dictated(true);
+            I(answer);
+            requestAnimationFrame(() =>
+              document
+                .querySelector<HTMLInputElement>(".composer input:not([type])")
+                ?.focus(),
+            );
+          }}
+        />
+      )}
       {menu && <div className="shade" onClick={() => setMenu(false)} />}
       <aside>
         <button
@@ -1471,6 +1582,7 @@ export default function App() {
                       </span>
                       {title(greeting)}
                       <p>{t("Start typing or use the microphone.")}</p>
+                      {readingBtn(t("Meet Mitra"), true)}
                       {prompts}
                     </div>
                   )}
@@ -2037,6 +2149,14 @@ export default function App() {
                   <div className="fill" />
                   {language}
                 </div>
+                <div className="task introHelp">
+                  {readingBtn(t("Meet Mitra"), true)}
+                  <small>
+                    {t(
+                      "Voice recordings are sent to Gemini for transcription. Audio is not stored in your farm notebook.",
+                    )}
+                  </small>
+                </div>
                 <label className="task">
                   {t("Dark mode")}
                   <input
@@ -2238,9 +2358,29 @@ export default function App() {
             )}
             {modal === "location" && (
               <>
-                <p>
-                  {farmName(f)} · {town(f)}
-                </p>
+                <div className="locationCard">
+                  <MapPin size={22} />
+                  <div>
+                    <strong>{town(f)}</strong>
+                    <small>{coords}</small>
+                  </div>
+                </div>
+                {numericPlace(f.place) && lookup && <p>{t(lookup)}</p>}
+                <button
+                  className="light locateMe"
+                  type="button"
+                  onClick={useGPS}
+                  disabled={locating}
+                >
+                  {locating ? (
+                    <LoaderCircle className="spin" size={18} />
+                  ) : (
+                    <Navigation size={18} />
+                  )}
+                  {t(
+                    locating ? "Looking up your location…" : "Use my location",
+                  )}
+                </button>
                 <form
                   className="row"
                   onSubmit={(e) => {
@@ -2284,28 +2424,52 @@ export default function App() {
                   </button>
                 ))}
                 {searched && !results.length && <p>{t("No results")}</p>}
-                {btn(
-                  "Use my location",
-                  Navigation,
-                  () => {
-                    if (!navigator.geolocation)
-                      return T("Location unavailable");
-                    navigator.geolocation.getCurrentPosition(
-                      (p) =>
-                        selectPlace(
-                          p.coords.latitude,
-                          p.coords.longitude,
-                          p.coords.latitude.toFixed(3) +
-                            "°, " +
-                            p.coords.longitude.toFixed(3) +
-                            "°",
-                        ),
-                      () => T("Location unavailable. Search by town."),
-                      { timeout: 12000 },
-                    );
-                  },
-                  "light",
-                )}
+                <details
+                  className="rename"
+                  open={numericPlace(f.place) || undefined}
+                >
+                  <summary>{t("Name this location")}</summary>
+                  <form
+                    className="row"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!numericPlace(customName))
+                        selectPlace(f.lat, f.lon, customName.trim());
+                    }}
+                  >
+                    <input
+                      maxLength={105}
+                      value={customName}
+                      aria-label={t("Place name")}
+                      placeholder={t("Place name")}
+                      onChange={(e) => NamePlace(e.target.value)}
+                    />
+                    <button
+                      className="primary"
+                      disabled={numericPlace(customName)}
+                    >
+                      {t("Save")}
+                    </button>
+                  </form>
+                </details>
+                <small className="geoSource">
+                  {t("Location names are approximate.")} ·{" "}
+                  <a
+                    href="https://www.geonames.org/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    GeoNames
+                  </a>{" "}
+                  ·{" "}
+                  <a
+                    href="https://creativecommons.org/licenses/by/4.0/"
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    CC BY 4.0
+                  </a>
+                </small>
               </>
             )}
             {modal === "task" && (

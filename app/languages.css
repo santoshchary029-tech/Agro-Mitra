@@ -761,3 +761,166 @@ html:not([lang^="en"]) .panel > .row.wrap .switchLang {
 .mobileNav button {
   min-width: 0;
 }
+.location .geoText {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+  line-height: 1.4;
+  min-width: 0;
+  gap: 2px;
+}
+.geoText b,
+.geoText small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.geoText b {
+  font-weight: 650;
+}
+.geoText small,
+.locationCard small {
+  font-size: 0.875rem;
+  font-weight: 450;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.locationCard {
+  display: flex;
+  gap: 12px;
+  background: var(--light);
+  color: var(--main);
+  padding: 16px;
+  margin: 16px 0;
+  align-items: center;
+  border-radius: 14px;
+}
+.locationCard small,
+.locationCard strong,
+.geoSource {
+  display: block;
+}
+.locationCard strong {
+  font-size: 1.1rem;
+  margin-bottom: 3px;
+}
+.locationCard > svg {
+  flex: none;
+}
+.geoSource {
+  margin-top: 16px;
+}
+.geoSource a {
+  color: var(--main);
+}
+.locateMe {
+  width: 100%;
+}
+.rename {
+  border-top: 1px solid var(--line);
+  padding-top: 15px;
+}
+.rename form {
+  margin-top: 12px;
+}
+.rename summary {
+  font-weight: 600;
+  color: var(--main);
+  cursor: pointer;
+}
+.introHelp {
+  flex-wrap: wrap;
+}
+.introHelp small {
+  flex: 1 1 220px;
+}
+.recorder {
+  width: min(92vw, 440px);
+  border: 1px solid var(--line);
+  padding: 26px;
+  background: var(--card);
+  color: var(--text);
+  text-align: center;
+  border-radius: 23px;
+  box-shadow: 0 12px 60px #0a35272e;
+  max-height: 94dvh;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.recorder::backdrop {
+  background: #102d237a;
+  backdrop-filter: blur(4px);
+}
+.recorder .row {
+  justify-content: center;
+  gap: 10px;
+}
+.recorder p {
+  font-size: 0.96rem;
+  line-height: 1.65;
+  margin: 16px 0;
+}
+.recorder p[role="alert"] {
+  font-weight: 600;
+  color: var(--main);
+}
+.micBadge {
+  margin: 0 auto 16px;
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: var(--light);
+  color: var(--main);
+}
+.micBadge svg {
+  width: 30px;
+  height: 30px;
+}
+.micBadge.live {
+  background: #fff1e9;
+  color: #ac3b0a;
+  box-shadow: 0 0 0 6px #ff79231e;
+}
+.recorder strong {
+  display: block;
+  margin-top: 10px;
+  color: var(--main);
+  font-variant-numeric: tabular-nums;
+}
+.voiceHint {
+  display: block;
+  color: var(--main);
+  margin-bottom: 5px;
+}
+.introText {
+  line-height: 1.6;
+  max-height: 8em;
+  overflow: auto;
+  background: var(--light);
+  padding: 10px 14px;
+  border-radius: 12px;
+}
+.chat .scroll {
+  min-height: 0;
+}
+@media (max-width: 780px) {
+  header .geoText small {
+    display: none;
+  }
+  .introText {
+    max-height: 6em;
+  }
+  .recorder {
+    padding: 21px 16px;
+  }
+  .chat {
+    min-height: 470px;
+  }
+}
+@media (max-width: 420px) {
+  .location:not(header .location) .geoText small {
+    font-size: 0.82rem;
+  }
+}

@@ -26,57 +26,8 @@ type Pref = typeof defaults;
 type Trans = (s: string) => string;
 export const greeting =
   "Hello, farmer! How can I help you with your crops today?";
-export const noVoice =
-  "No voice is available for this language on this device. You can still read the text.";
-export function say(
-  text: string,
-  code: string,
-  rate: number,
-  stop: () => void,
-  fail: () => void,
-) {
-  const synth = window.speechSynthesis;
-  if (!synth || !window.SpeechSynthesisUtterance) {
-    fail();
-    return;
-  }
-  synth.cancel();
-  let cancelled = false;
-  function start() {
-    if (cancelled) return;
-    const voices = synth.getVoices();
-    const match = (v: SpeechSynthesisVoice) =>
-      v.lang.toLowerCase().replace("_", "-");
-    const voice =
-      voices.find((v) => match(v) === code.toLowerCase()) ||
-      voices.find((v) => match(v).split("-")[0] === code.split("-")[0]);
-    if (!voice) {
-      fail();
-      return;
-    }
-    const u = new SpeechSynthesisUtterance(text);
-    u.voice = voice;
-    u.lang = code;
-    u.rate = rate;
-    u.onend = () => {
-      if (!cancelled) stop();
-    };
-    u.onerror = () => {
-      if (!cancelled) fail();
-    };
-    try {
-      synth.speak(u);
-    } catch {
-      fail();
-    }
-  }
-  const timer = window.setTimeout(start, synth.getVoices().length ? 0 : 400);
-  return () => {
-    cancelled = true;
-    window.clearTimeout(timer);
-    synth.cancel();
-  };
-}
+import { say } from "./voice";
+export const noVoice = "Audio unavailable in this browser.";
 export function LanguagePicker({
   first,
   lang,
@@ -124,7 +75,7 @@ export function LanguagePicker({
     const [label, tag, table] = languages[key];
     play(token);
     cancel.current = say(
-      isGreeting ? table[greeting] : label,
+      table["Meet Mitra"],
       tag,
       rate,
       () => play(""),
@@ -132,6 +83,7 @@ export function LanguagePicker({
         play("");
         warn(table[noVoice]);
       },
+      true,
     );
   };
   const title = "Choose your language";
@@ -208,7 +160,7 @@ export function LanguagePicker({
               <button
                 type="button"
                 className="talk"
-                aria-label={table["Preview language"] + " · " + label}
+                aria-label={table["Play introduction"] + " · " + label}
                 aria-pressed={playing === key}
                 onClick={() => speak(key)}
               >
@@ -218,6 +170,18 @@ export function LanguagePicker({
           ))}
         </div>
         <div className="pickerEnd">
+          {playing && (
+            <div
+              className="speechNote introText"
+              lang={languages[playing === "greeting" ? selected : playing][1]}
+            >
+              {
+                languages[playing === "greeting" ? selected : playing][2][
+                  "Meet Mitra"
+                ]
+              }
+            </div>
+          )}
           {warning && (
             <div role="status" className="speechNote">
               {warning}
@@ -235,7 +199,7 @@ export function LanguagePicker({
                 ) : (
                   <Volume2 size={20} />
                 )}
-                {t(playing === "greeting" ? "Stop" : "Play greeting")}
+                {t(playing === "greeting" ? "Stop" : "Play introduction")}
               </button>
               <button
                 className="proceed primary"

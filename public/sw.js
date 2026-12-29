@@ -1,4 +1,4 @@
-const cacheKey = "agro-languages-1";
+const cacheKey = "agro-voice-1";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     (async () => {
@@ -15,6 +15,21 @@ self.addEventListener("install", (e) =>
             ...new Set([
               ...files,
               "/dm.woff2",
+              "/speech/capture.js",
+              ...[
+                "en",
+                "te",
+                "hi",
+                "ta",
+                "kn",
+                "ml",
+                "mr",
+                "bn",
+                "gu",
+                "pa",
+                "or",
+                "as",
+              ].map((c) => "/speech/intro-" + c + ".mp3"),
               ...[
                 "bengali",
                 "devanagari",
@@ -46,6 +61,7 @@ self.addEventListener("activate", (e) =>
       self.clients.claim(),
       caches.delete("agro-v1"),
       caches.delete("agro-v2"),
+      caches.delete("agro-languages-1"),
     ]),
   ),
 );
@@ -75,7 +91,9 @@ self.addEventListener("fetch", (e) => {
   if (
     !(
       (u.origin === location.origin &&
-        /\.(js|css|woff2|webp|svg|png|webmanifest)$/.test(u.pathname)) ||
+        /\.(js|mjs|mp3|data|bin|css|woff2|webp|svg|png|webmanifest)$/.test(
+          u.pathname,
+        )) ||
       u.href.startsWith(
         "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/",
       ) ||
@@ -92,7 +110,7 @@ self.addEventListener("fetch", (e) => {
       if (hit) return hit;
       const res = await fetch(r);
       if (
-        (res.ok && !res.redirected) ||
+        (res.ok && res.status !== 206 && !res.redirected) ||
         (res.ok && u.hostname === "huggingface.co")
       )
         await c.put(r, res.clone());
