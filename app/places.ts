@@ -1,6 +1,6 @@
 import { get, store } from "./farm";
 export function numericPlace(s: string) {
-  return !s.trim() || /^\s*[-+\d.°º,\sNSEW]+$/i.test(s);
+  return !s.trim() || /\d/.test(s) && /^\s*[-+\d.°º,\sNSEW]+$/i.test(s);
 }
 export function coordinates(lat: number, lon: number) {
   return (
@@ -36,7 +36,7 @@ async function tile(key: string, lat: number, lon: number, max: number) {
     const km = 111.2 * Math.hypot(lat - y / 10000, (lon - x / 10000) * factor);
     if (km > max) continue;
     // Prefer a city centre over a small neighbourhood inside that city.
-    const score = km / (pop >= 6 ? 5 : pop >= 5 ? 2.3 : 1);
+    const score = (km + 0.35) / (pop >= 6 ? 5 : pop >= 5 ? 2.3 : 1);
     if (score < best) {
       best = score;
       name = [city, states[region]].filter(Boolean).join(", ");
