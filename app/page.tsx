@@ -1,4 +1,17 @@
 "use client";
+import {
+  Clock,
+  LanguagePicker,
+  LanguageButton,
+  Preferences,
+  defaults,
+  greetingFor,
+  localParts,
+  greeting,
+  say,
+  noVoice,
+} from "./preferences";
+import calendar from "./calendar.json";
 import React, { useEffect, useState, useRef } from "react";
 import {
   LayoutDashboard,
@@ -177,6 +190,9 @@ function paragraphs(s: string) {
   return s.split(/\*\*/).map((v, i) => (i % 2 ? <b key={i}>{v}</b> : v));
 }
 export default function App() {
+  const [picker, pick] = useState<"first" | "change" | "">(""),
+    [prefs, Prefs] = useState(defaults);
+  const cancelAudio = useRef<(() => void) | undefined>(undefined);
   const [page, setPage] = useState(0),
     [modal, setModal] = useState(""),
     [menu, setMenu] = useState(false),
@@ -227,14 +243,60 @@ export default function App() {
     [mode, Mode] = useState(false);
   const [translated, Translated] = useState(""),
     [context, Context] = useState("");
-  const [locale, code, dict] = languages[lang],
+  const [, code, dict] = languages[lang],
     t = (k: string) => dict[k] || k;
-  const day = dayString(now),
-    hour = now?.getHours() ?? 9;
+  const zone =
+    w?.timezone ||
+    (f.place === "Pune, Maharashtra"
+      ? "Asia/Kolkata"
+      : Intl.DateTimeFormat().resolvedOptions().timeZone || "Asia/Kolkata");
+  const { day, hour } = now ? localParts(now, zone) : { day: "", hour: 9 };
+  const [greet, GreetingIcon] = greetingFor(hour);
+  const time = (iso: string) =>
+    new Date("2000-01-01T" + iso.slice(-5) + ":00Z").toLocaleTimeString(code, {
+      timeZone: "UTC",
+      hourCycle: prefs.h24 ? "h23" : "h12",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  const farmName = (farm: Farm) =>
+    farm.id === "1" && farm.name === "My farm" ? t("My farm") : farm.name;
+  const town = (farm: Farm) =>
+    farm.place === "Pune, Maharashtra" ? t(farm.place) : farm.place;
+  const updatePrefs = (pref: typeof defaults) => {
+    Prefs(pref);
+    store("ag-preferences", pref);
+  };
+  const displayError = (s: string) =>
+    Object.hasOwn(dict, s) ? t(s) : t("Please try again.");
   const date = (
     s: string,
     options: Intl.DateTimeFormatOptions = { day: "numeric", month: "short" },
-  ) => new Date(s + "T12:00:00").toLocaleDateString(code, options);
+  ) => {
+    const stamp = new Date(s + "T12:00:00");
+    const value = stamp.toLocaleDateString(code, options);
+    // Small ICU builds can silently substitute English names or "M12".
+    const tag = code.split("-")[0] as keyof typeof calendar;
+    const names = calendar[tag];
+    if (!names || !/[a-z]/i.test(value) || isNaN(stamp.getTime())) return value;
+    const localNumber = (n: number) =>
+      String(n).replace(/\d/g, (digit) =>
+        ["as", "bn"].includes(tag)
+          ? "০১২৩৪৫৬৭৮৯"[+digit]
+          : tag === "mr"
+            ? "०१२३४५६७८९"[+digit]
+            : digit,
+      );
+    const weekday =
+      options.weekday &&
+      (options.weekday === "long" ? names.days : names.short)[stamp.getDay()];
+    const fields = [
+      options.day && localNumber(stamp.getDate()),
+      options.month && names.months[stamp.getMonth()],
+      options.year && localNumber(stamp.getFullYear()),
+    ];
+    return (weekday ? weekday + ", " : "") + fields.filter(Boolean).join(" ");
+  };
   const c = w?.current,
     d = w?.daily;
   const tasks = items.filter((x) => x.kind === "Task").sort(byDate),
@@ -254,7 +316,7 @@ export default function App() {
     Z("");
     Speaking(false);
     window.scrollTo(0, 0);
-    window.speechSynthesis?.cancel();
+    stopAudio();
     rec.current?.stop();
     if (i !== 2) Context("");
   };
@@ -309,7 +371,7 @@ export default function App() {
       }
       S("");
     } catch (e) {
-      S(formatErr(e) + " • Changes stored on device.");
+      S(formatErr(e));
     } finally {
       sending.current = false;
     }
@@ -338,7 +400,7 @@ export default function App() {
         S("");
         flush();
       } catch {
-        if (!done) S("Offline • device copy");
+        if (!done) S("Offline copy");
       }
     }
     function route() {
@@ -354,10 +416,11 @@ export default function App() {
       }
     }
     N(new Date());
-    const timer = setInterval(() => N(new Date()), 60000);
+    Prefs({ ...defaults, ...get("ag-preferences") });
     route();
     const pref = get("ag-lang");
-    if (languages[pref]) L(pref);
+    if (Object.hasOwn(languages, pref)) L(pref);
+    else pick("first");
     D(!!get("ag-dark"));
     O(navigator.onLine);
     init();
@@ -395,7 +458,7 @@ export default function App() {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     return () => {
       done = true;
-      clearInterval(timer);
+      cancelAudio.current?.();
       window.removeEventListener("storage", refreshNotebook);
       window.removeEventListener("hashchange", route);
       window.removeEventListener("online", connection);
@@ -406,7 +469,35 @@ export default function App() {
   useEffect(() => {
     document.documentElement.lang = code;
     document.documentElement.classList.toggle("dark", dark);
-  }, [lang, dark]);
+    document.documentElement.classList.toggle("contrast", prefs.contrast);
+    document.documentElement.classList.toggle("simple", prefs.simple);
+    document.documentElement.style.fontSize =
+      Math.max(prefs.size, prefs.simple ? 112 : 100) + "%";
+    document.title = "AgroMitra AI · " + t(pages[page]);
+  }, [lang, dark, prefs, page]);
+  useEffect(() => {
+    function validate(e: Event) {
+      const input = e.target as HTMLInputElement;
+      if (!input?.setCustomValidity) return;
+      input.setCustomValidity("");
+      if (e.type === "invalid")
+        input.setCustomValidity(
+          t(
+            input.validity.valueMissing
+              ? "Please fill in this field."
+              : input.validity.rangeOverflow || input.validity.rangeUnderflow
+                ? "Enter a value in the allowed range."
+                : "Check this value.",
+          ),
+        );
+    }
+    document.addEventListener("invalid", validate, true);
+    document.addEventListener("input", validate, true);
+    return () => {
+      document.removeEventListener("invalid", validate, true);
+      document.removeEventListener("input", validate, true);
+    };
+  }, [lang]);
   useEffect(() => {
     let done = false;
     const key = "weather" + f.lat + "," + f.lon;
@@ -430,7 +521,7 @@ export default function App() {
     const timer = setInterval(fetchW, 1800000);
     return () => {
       done = true;
-      clearInterval(timer);
+      cancelAudio.current?.();
     };
   }, [f.lat, f.lon, reload]);
   useEffect(() => {
@@ -534,7 +625,7 @@ export default function App() {
   }
   function ask(text = input) {
     if (!text.trim() && !image) return;
-    const q = text.trim() || "What can you see in this crop photo?",
+    const q = text.trim() || t("What can you see in this crop photo?"),
       id = thread || uid(),
       pic = image,
       small = thumb;
@@ -561,23 +652,25 @@ export default function App() {
       Context("");
     });
   }
+  function stopAudio() {
+    cancelAudio.current?.();
+    Speaking(false);
+  }
   function speak(s: string) {
-    if (!window.speechSynthesis) {
-      T("Audio unavailable in this browser.");
-      return;
-    }
-    speechSynthesis.cancel();
-    if (reading) {
-      Speaking(false);
-      return;
-    }
-    const u = new SpeechSynthesisUtterance(s);
-    u.lang = code;
-    u.rate = 0.94;
-    u.onend = () => Speaking(false);
-    u.onerror = () => Speaking(false);
+    stopAudio();
+    T("");
+    if (reading) return;
     Speaking(true);
-    speechSynthesis.speak(u);
+    cancelAudio.current = say(
+      s,
+      code,
+      prefs.rate,
+      () => Speaking(false),
+      () => {
+        Speaking(false);
+        T(noVoice);
+      },
+    );
   }
   function listen() {
     if (voice) {
@@ -598,7 +691,12 @@ export default function App() {
     a.onend = () => Listening(false);
     a.onerror = () => T("Check microphone access and language support.");
     Listening(true);
-    a.start();
+    try {
+      a.start();
+    } catch {
+      Listening(false);
+      T("Check microphone access and language support.");
+    }
   }
   function upload(file?: File) {
     if (file)
@@ -617,11 +715,13 @@ export default function App() {
   function analyze() {
     run("scan", async () => {
       const s = mode
-        ? await classify(image)
+        ? await classify(image, t)
         : await ai("scan", symptoms, image);
       makeReport(
         "Crop Doctor",
-        s.split("\n")[0].replaceAll("*", "").slice(0, 90) || "Crop check",
+        (mode ? s.split("\n")[2] : s.split("\n")[0])
+          .replaceAll("*", "")
+          .slice(0, 90) || "Crop check",
         s,
         thumb,
       );
@@ -641,7 +741,7 @@ export default function App() {
             ]),
           ),
         );
-        T(t("Review extracted values before saving."));
+        T("Review extracted values before saving.");
       });
   }
   function soilReport() {
@@ -664,23 +764,36 @@ export default function App() {
         "  " +
         v +
         "  ·  " +
-        (v < 6 ? "Acidic" : v > 8.5 ? "High pH" : "Check crop-specific range"),
+        (v < 6
+          ? t("Acidic")
+          : v > 8.5
+            ? t("High pH")
+            : t("Check crop-specific range")),
       ...nutrients,
       "",
-      f.crop || "Field plan",
+      f.crop || t("Field plan"),
       low.length
-        ? "Ask the soil lab for a crop-specific plan prioritising " +
+        ? t("Ask the soil lab for a crop-specific plan prioritising") +
+          " " +
           low.join(", ") +
           "."
-        : "No low NPK reading in the selected reference. Check crop demand before adding fertilizer.",
+        : t(
+            "No low NPK reading in the selected reference. Check crop demand before adding fertilizer.",
+          ),
       levels.includes("High")
-        ? "Review high readings with your lab before adding more of those nutrients."
-        : "Account for nutrients from compost and previous crops.",
+        ? t(
+            "Review high readings with your lab before adding more of those nutrients.",
+          )
+        : t("Account for nutrients from compost and previous crops."),
       v < 6 || v > 8.5
-        ? "Ask for an amendment test before changing pH."
-        : "Use mature compost where suitable. Keep a record of applications.",
+        ? t("Ask for an amendment test before changing pH.")
+        : t(
+            "Use mature compost where suitable. Keep a record of applications.",
+          ),
       "",
-      "TNAU general rating chart • kg/ha. Local lab interpretation takes priority.",
+      t(
+        "TNAU general rating chart • kg/ha. Local lab interpretation takes priority.",
+      ),
     ];
     makeReport(
       "Soil analysis",
@@ -730,25 +843,14 @@ export default function App() {
     </span>
   );
   const language = (
-    <label className="lang">
-      <Globe2 size={19} />
-      {locale}
-      <ChevronDown size={15} />
-      <select
-        aria-label="Language"
-        value={lang}
-        onChange={(e) => {
-          L(e.target.value);
-          store("ag-lang", e.target.value);
-        }}
-      >
-        {Object.entries(languages).map(([k, v]) => (
-          <option key={k} value={k}>
-            {v[0]}
-          </option>
-        ))}
-      </select>
-    </label>
+    <LanguageButton
+      lang={lang}
+      open={() => {
+        stopAudio();
+        rec.current?.stop();
+        pick("change");
+      }}
+    />
   );
   const compose = (
     <form
@@ -766,7 +868,7 @@ export default function App() {
             Y("");
           }}
         >
-          <img src={thumb} width="40" alt="Attachment" />
+          <img src={thumb} width="40" alt={t("Attachment")} />
           <X size={15} />
         </button>
       )}
@@ -823,8 +925,8 @@ export default function App() {
             <div>
               <b>{t(condition(c.weather_code))}</b>
               <div className="range">
-                H {Math.round(d.temperature_2m_max[0])}° &nbsp; L{" "}
-                {Math.round(d.temperature_2m_min[0])}°
+                {t("Maximum")} {Math.round(d.temperature_2m_max[0])}° &nbsp;{" "}
+                {t("Minimum")} {Math.round(d.temperature_2m_min[0])}°
               </div>
             </div>
           </div>
@@ -857,8 +959,12 @@ export default function App() {
             )}
             <span className="stamp">
               {werr
-                ? t("Saved forecast") + " · " + c.time.replace("T", " ")
-                : "Open-Meteo · " + c.time.slice(11)}
+                ? t("Saved forecast") +
+                  " · " +
+                  date(c.time.slice(0, 10)) +
+                  " " +
+                  time(c.time)
+                : "Open-Meteo · " + time(c.time)}
             </span>
           </div>
         </>
@@ -983,7 +1089,7 @@ export default function App() {
   const location = (
     <button className="location" onClick={() => modalOpen("location")}>
       <MapPin size={19} />
-      <span>{f.place}</span>
+      <span>{town(f)}</span>
       <ChevronDown size={15} />
     </button>
   );
@@ -998,7 +1104,7 @@ export default function App() {
   ];
   const alert = status && (
     <div role="status" className="notice">
-      {status}
+      {displayError(status)}
       {btn("Close", X, () => T(""), "icon")}
     </div>
   );
@@ -1017,7 +1123,7 @@ export default function App() {
         <Tractor size={21} />
       </span>
       <span className="fill text">
-        {t(f.name)}
+        {farmName(f)}
         <small>{f.area || t("Switch farm")}</small>
       </span>
       <ChevronDown size={16} />
@@ -1029,12 +1135,35 @@ export default function App() {
       {btn("Add entry", NotebookPen, () => add("Expenses"), "light")}
     </div>
   );
+  if (!now)
+    return (
+      <div className="boot">
+        <img src="/favicon.svg" width={54} alt="AgroMitra" />
+      </div>
+    );
+  const pickerUI = picker ? (
+    <LanguagePicker
+      first={picker === "first"}
+      lang={lang}
+      rate={prefs.rate}
+      close={() => pick("")}
+      apply={(name) => {
+        L(name);
+        store("ag-lang", name);
+        Translated("");
+        pick("");
+        T("");
+      }}
+    />
+  ) : null;
+  if (picker === "first") return <div className="boot">{pickerUI}</div>;
   return (
     <div
       className={
         "shell" + (menu ? " open" : "") + (collapsed ? " compact" : "")
       }
     >
+      {pickerUI}
       {menu && <div className="shade" onClick={() => setMenu(false)} />}
       <aside>
         <button
@@ -1080,14 +1209,14 @@ export default function App() {
       <div className="body">
         <header>
           <button
-            aria-label="Menu"
+            aria-label={t("Menu")}
             className="menu icon"
             onClick={() => setMenu(true)}
           >
             <Menu />
           </button>
           <button
-            aria-label="Toggle sidebar"
+            aria-label={t("Toggle sidebar")}
             className="collapse icon"
             onClick={() => collapse(!collapsed)}
           >
@@ -1095,6 +1224,7 @@ export default function App() {
           </button>
           {location}
           <div className="fill" />
+          <Clock lang={lang} zone={zone} h24={prefs.h24} onBoundary={N} />
           {language}
           <button
             className="bell icon"
@@ -1110,7 +1240,11 @@ export default function App() {
             aria-label={t("Profile")}
             onClick={() => editFarm()}
           >
-            {(book.name || "Farmer").slice(0, 1).toUpperCase()}
+            {book.name ? (
+              Array.from(book.name)[0].toUpperCase()
+            ) : (
+              <Leaf size={20} />
+            )}
           </button>
         </header>
         <main>
@@ -1122,7 +1256,7 @@ export default function App() {
           )}
           {sync && sync !== "Saving…" && (
             <div className="notice">
-              {sync}
+              {displayError(sync)}
               {btn(
                 "Try again",
                 RefreshCw,
@@ -1133,18 +1267,18 @@ export default function App() {
           )}
           <div className="between top">
             <h1>
-              {page === 0
-                ? t(
-                    hour < 12
-                      ? "Good morning"
-                      : hour < 17
-                        ? "Good afternoon"
-                        : "Good evening",
-                  ) +
-                  ", " +
-                  (book.name.split(" ")[0] || t("Farmer")) +
-                  "!"
-                : t(pages[page])}
+              {page === 0 ? (
+                <>
+                  <GreetingIcon
+                    aria-hidden="true"
+                    size={29}
+                    className="greetingIcon"
+                  />
+                  {t(greet)}, {book.name.split(" ")[0] || t("Farmer")}!
+                </>
+              ) : (
+                t(pages[page])
+              )}
             </h1>
             {page === 0 ? (
               <span className="row date">
@@ -1178,10 +1312,27 @@ export default function App() {
           {!modal && alert}
           {page === 0 && (
             <>
+              {prefs.simple && (
+                <section className="easy">
+                  {[1, 2, 3, 4, 6].map((i) => {
+                    const Icon = icons[i];
+                    return (
+                      <button key={i} onClick={() => go(i)}>
+                        <Icon size={36} />
+                        {t(pages[i])}
+                      </button>
+                    );
+                  })}
+                </section>
+              )}
               {weather}
-              <h2 className="sub">{t("Quick actions")}</h2>
-              <section className="actions">{quick}</section>
-              <section className="split">
+              {!prefs.simple && (
+                <>
+                  <h2 className="sub">{t("Quick actions")}</h2>
+                  <section className="actions">{quick}</section>
+                </>
+              )}
+              <section className="split homeSplit">
                 {askBox}
                 {taskBox}
               </section>
@@ -1214,7 +1365,7 @@ export default function App() {
                   }}
                 >
                   {image ? (
-                    <img src={image} alt="Crop preview" />
+                    <img src={image} alt={t("Crop preview")} />
                   ) : (
                     <span className="art pos0" />
                   )}
@@ -1256,8 +1407,12 @@ export default function App() {
                 </label>
                 <p>
                   {mode
-                    ? "Use a single supported leaf. First use downloads the model and runtime. The photo stays on your device until the thumbnail syncs."
-                    : "Gemini receives the compressed photo and your notes. Keep people and personal information out of the frame."}
+                    ? t(
+                        "Use a single supported leaf. First use downloads the model and runtime. The photo stays on your device until the thumbnail syncs.",
+                      )
+                    : t(
+                        "Gemini receives the compressed photo and your notes. Keep people and personal information out of the frame.",
+                      )}
                 </p>
                 <button
                   disabled={!image || !!busy}
@@ -1281,15 +1436,14 @@ export default function App() {
                     )}
                   </p>
                   <details>
-                    <summary>MobileNetV2 · 38 classes</summary>
+                    <summary>MobileNetV2 · {t("38 classes")}</summary>
                     <p>
-                      Apple, blueberry, cherry, maize, grape, orange, peach,
-                      bell pepper, potato, raspberry, soybean, squash,
-                      strawberry and tomato. Only selected conditions per plant.
-                      Other subjects can be misclassified.
+                      {t(
+                        "Apple, blueberry, cherry, maize, grape, orange, peach, bell pepper, potato, raspberry, soybean, squash, strawberry and tomato. Only selected conditions per plant. Other subjects can be misclassified.",
+                      )}
                     </p>
                     <a href={model} target="_blank" rel="noreferrer">
-                      Model card and terms
+                      {t("Model card and terms")}
                     </a>
                   </details>
                 </div>
@@ -1315,7 +1469,7 @@ export default function App() {
                       <span className="spark">
                         <Sparkles />
                       </span>
-                      {title("How can I help your farm today?")}
+                      {title(greeting)}
                       <p>{t("Start typing or use the microphone.")}</p>
                       {prompts}
                     </div>
@@ -1347,8 +1501,9 @@ export default function App() {
                 )}
                 {compose}
                 <small>
-                  Gemini · Uses farm details, recent reports and forecast when
-                  available. Verify important advice locally.
+                  {t(
+                    "Gemini · Uses farm details, recent reports and forecast when available. Verify important advice locally.",
+                  )}
                 </small>
               </div>
               <div className="panel threads">
@@ -1382,15 +1537,16 @@ export default function App() {
                     </div>
                   ))}
                 <details>
-                  <summary>Offline field guide</summary>
+                  <summary>{t("Offline field guide")}</summary>
                   <p>
-                    For yellow leaves, note which leaves changed first. Check
-                    root moisture and drainage, photograph both sides and
-                    compare nearby plants before assuming a nutrient shortage.
+                    {t(
+                      "For yellow leaves, note which leaves changed first. Check root moisture and drainage, photograph both sides and compare nearby plants before assuming a nutrient shortage.",
+                    )}
                   </p>
                   <p>
-                    For irrigation, check the root zone and your crop’s growth
-                    stage. Avoid working saturated ground.
+                    {t(
+                      "For irrigation, check the root zone and your crop’s growth stage. Avoid working saturated ground.",
+                    )}
                   </p>
                 </details>
               </div>
@@ -1402,7 +1558,10 @@ export default function App() {
               {d && (
                 <>
                   <div className="panel">
-                    {title("Farming outlook")}
+                    <div className="between">
+                      {title("Farming outlook")}
+                      {!werr && readingBtn(advisory(d).map(t).join(" "))}
+                    </div>
                     <p>
                       {werr
                         ? t("Saved forecast")
@@ -1413,8 +1572,9 @@ export default function App() {
                           ))}
                     </p>
                     <small>
-                      Open-Meteo · {c.time.replace("T", " ")} · {w.timezone} ·
-                      Field planning estimates
+                      Open-Meteo ·{" "}
+                      {date(c.time.slice(0, 10)) + " " + time(c.time)} ·{" "}
+                      {w.timezone} ·{t("Field planning estimates")}
                     </small>
                   </div>
                   <div className="panel">
@@ -1442,8 +1602,8 @@ export default function App() {
                     </section>
                     <div className="row wrap">
                       <Sunrise />
-                      {d.sunrise[0].slice(-5)} <Sunset />
-                      {d.sunset[0].slice(-5)} · UV {d.uv_index_max[0]} · ET₀{" "}
+                      {time(d.sunrise[0])} <Sunset />
+                      {time(d.sunset[0])} · UV {d.uv_index_max[0]} · ET₀{" "}
                       {d.et0_fao_evapotranspiration[0]} mm
                     </div>
                   </div>
@@ -1454,7 +1614,7 @@ export default function App() {
                         s >= c.time.slice(0, 13) + ":00" &&
                         i < Number(c.time.slice(11, 13)) + 24 ? (
                           <div key={s}>
-                            {s.slice(-5)}
+                            {time(s)}
                             <Sky code={w.hourly.weather_code[i]} />
                             <b>{Math.round(w.hourly.temperature_2m[i])}°</b>
                             <small>
@@ -1469,7 +1629,7 @@ export default function App() {
                       target="_blank"
                       rel="noreferrer"
                     >
-                      Weather data by Open-Meteo
+                      {t("Weather data by Open-Meteo")}
                     </a>
                   </div>
                 </>
@@ -1488,14 +1648,17 @@ export default function App() {
               >
                 {title("Soil test")}
                 <p>
-                  {t("Enter the readings from your soil test.")} Use available
-                  elemental N, P and K in kg/ha. Do not enter ppm, P₂O₅ or K₂O.
+                  {t("Enter the readings from your soil test.")}{" "}
+                  {t(
+                    "Use available elemental N, P and K in kg/ha. Do not enter ppm, P₂O₅ or K₂O.",
+                  )}
                 </p>
                 {fileInput("Upload soil report", ImagePlus, false, true)}
                 {working}
                 <small>
-                  Gemini · JPG, PNG or PDF. Hide name, address and IDs before
-                  uploading.
+                  {t(
+                    "Gemini · JPG, PNG or PDF. Hide name, address and IDs before uploading.",
+                  )}
                 </small>
                 <div className="grid">
                   {keys.map((k, i) => (
@@ -1549,11 +1712,12 @@ export default function App() {
                     target="_blank"
                     rel="noreferrer"
                   >
-                    TNAU soil rating chart
+                    {t("TNAU soil rating chart")}
                   </a>
                   <p>
-                    General reference for Tamil Nadu. Use local laboratory
-                    recommendations for rates and timing.
+                    {t(
+                      "General reference for Tamil Nadu. Use local laboratory recommendations for rates and timing.",
+                    )}
                   </p>
                 </div>
                 <div className="panel">
@@ -1577,9 +1741,9 @@ export default function App() {
               >
                 {title("Crop selection")}
                 <p>
-                  Compare eight crops using broad Indian season, water and pH
-                  guidelines. This rule-based shortlist needs a local variety
-                  and climate check.
+                  {t(
+                    "Compare eight crops using broad Indian season, water and pH guidelines. This rule-based shortlist needs a local variety and climate check.",
+                  )}
                 </p>
                 <label>
                   {t("Season")}
@@ -1591,7 +1755,9 @@ export default function App() {
                     }}
                   >
                     {["Kharif", "Rabi", "Summer"].map((x) => (
-                      <option key={x}>{x}</option>
+                      <option key={x} value={x}>
+                        {t(x)}
+                      </option>
                     ))}
                   </select>
                 </label>
@@ -1638,12 +1804,13 @@ export default function App() {
                     <>
                       {matches.map((x) => (
                         <div className="rec" key={x[0]}>
-                          <b>{x[0]}</b>
+                          <b>{t(x[0])}</b>
                           <small>
-                            {x[1]} · pH {x[3]}–{x[4]} ·{" "}
+                            {x[1].split(" / ").map(t).join(" / ")} · pH {x[3]}–
+                            {x[4]} ·{" "}
                             {t(["", "Limited", "Moderate", "Abundant"][x[2]])}
                           </small>
-                          <p>{x[5]}</p>
+                          <p>{t(x[5])}</p>
                         </div>
                       ))}
                       {btn(
@@ -1652,8 +1819,8 @@ export default function App() {
                         () =>
                           makeReport(
                             "Crop planner",
-                            matches.map((x) => x[0]).join(", "),
-                            season +
+                            matches.map((x) => t(x[0])).join(", "),
+                            t(season) +
                               " · pH " +
                               ph +
                               " · " +
@@ -1662,7 +1829,7 @@ export default function App() {
                               ) +
                               "\n\n" +
                               matches
-                                .map((x) => x[0] + " · " + x[5])
+                                .map((x) => t(x[0]) + " · " + t(x[5]))
                                 .join("\n\n"),
                           ),
                         "light",
@@ -1670,8 +1837,8 @@ export default function App() {
                     </>
                   ) : (
                     <p>
-                      {t("No results")} · No listed crop meets all three
-                      conditions.
+                      {t("No results")} ·{" "}
+                      {t("No listed crop meets all three conditions.")}
                     </p>
                   )
                 ) : (
@@ -1701,14 +1868,15 @@ export default function App() {
                 )}
               </div>
               <p>
-                India · Check current eligibility, documents and application
-                dates with the official agency before applying.
+                {t(
+                  "India · Check current eligibility, documents and application dates with the official agency before applying.",
+                )}
               </p>
               <section className="schemeGrid">
                 {schemes
                   .filter(
                     (x) =>
-                      x
+                      [...x, t(x[1]), t(x[2])]
                         .join(" ")
                         .toLowerCase()
                         .includes(search.toLowerCase()) &&
@@ -1719,7 +1887,7 @@ export default function App() {
                       <div className="between">
                         <Landmark />
                         {btn(
-                          "Bookmark " + title,
+                          t("Bookmark") + " " + title,
                           Bookmark,
                           () =>
                             change({
@@ -1734,8 +1902,8 @@ export default function App() {
                         )}
                       </div>
                       <h2>{title}</h2>
-                      <small>{type}</small>
-                      <p>{info}</p>
+                      <small>{t(type)}</small>
+                      <p>{t(info)}</p>
                       <a href={url} target="_blank" rel="noreferrer">
                         {t("Visit official site")}
                       </a>
@@ -1743,7 +1911,10 @@ export default function App() {
                   ))}
                 {!schemes.some(
                   (x) =>
-                    x.join(" ").toLowerCase().includes(search.toLowerCase()) &&
+                    [...x, t(x[1]), t(x[2])]
+                      .join(" ")
+                      .toLowerCase()
+                      .includes(search.toLowerCase()) &&
                     (!stars || book.stars.includes(x[0])),
                 ) && t("No results")}
               </section>
@@ -1754,11 +1925,11 @@ export default function App() {
               <section className="split">
                 <div className="panel">
                   <div className="between">
-                    <h2>{t(f.name)}</h2>
+                    <h2>{farmName(f)}</h2>
                     {btn("Edit", Pencil, () => editFarm())}
                   </div>
                   <p>
-                    {[f.place, f.area, f.crop, f.soil, f.water]
+                    {[town(f), f.area, f.crop, f.soil, f.water]
                       .filter(Boolean)
                       .join(" · ")}
                   </p>
@@ -1878,15 +2049,14 @@ export default function App() {
                   />
                 </label>
                 {farmSwitch}
+                <Preferences pref={prefs} update={updatePrefs} t={t} />
               </div>
               <div className="panel">
                 {title("Farm records")}
                 <p>
-                  No sign-in required. This browser holds the access key to your
-                  saved notebook. Anyone using this browser profile can read it.
-                  Export before clearing browser data. AI requests send selected
-                  images, messages and relevant farm context to Gemini. Location
-                  searches and farm coordinates use Open-Meteo.
+                  {t(
+                    "No sign-in required. This browser holds the access key to your saved notebook. Anyone using this browser profile can read it. Export before clearing browser data. AI requests send selected images, messages and relevant farm context to Gemini. Location searches and farm coordinates use Open-Meteo.",
+                  )}
                 </p>
                 <div className="row wrap">
                   {btn(
@@ -1925,7 +2095,9 @@ export default function App() {
               className={i === page ? "sel" : ""}
             >
               <Icon size={21} />
-              {t(["Home", "Crop scan", "Ask Mitra", "Weather", "Farm"][j])}
+              {lang === "Malayalam"
+                ? ["വീട്", "സ്കാൻ", "മിത്ര", "കാലാവസ്ഥ", "കൃഷി"][j]
+                : t(["Home", "Crop scan", "Ask Mitra", "Weather", "Farm"][j])}
             </button>
           );
         })}
@@ -1963,7 +2135,7 @@ export default function App() {
                 X,
                 () => {
                   setModal("");
-                  window.speechSynthesis?.cancel();
+                  stopAudio();
                 },
                 "icon",
               )}
@@ -2018,7 +2190,7 @@ export default function App() {
                           maxLength={80}
                           required={!i}
                           value={profile[k]}
-                          placeholder={i === 1 ? "2 acres" : ""}
+                          placeholder={i === 1 ? t("2 acres") : ""}
                           onChange={(e) =>
                             F({ ...profile, [k]: e.target.value })
                           }
@@ -2028,8 +2200,8 @@ export default function App() {
                   )}
                 </div>
                 <small>
-                  {profile.place} · Change location from the top bar after
-                  saving.
+                  {town(profile)} ·{" "}
+                  {t("Change location from the top bar after saving.")}
                 </small>
                 <button className="primary">{t("Save changes")}</button>
               </form>
@@ -2044,8 +2216,8 @@ export default function App() {
                   >
                     <Tractor size={20} />
                     <span className="fill text">
-                      {t(a.name)}
-                      <small>{a.place}</small>
+                      {farmName(a)}
+                      <small>{town(a)}</small>
                     </span>
                     {a.id === f.id && <Check size={20} />}
                   </button>
@@ -2067,7 +2239,7 @@ export default function App() {
             {modal === "location" && (
               <>
                 <p>
-                  {t(f.name)} · {f.place}
+                  {farmName(f)} · {town(f)}
                 </p>
                 <form
                   className="row"
@@ -2241,10 +2413,16 @@ export default function App() {
             {modal === "report" && report && (
               <>
                 <p>
-                  {t(f.name)} · {report.date} · {report.title}
+                  {farmName(f)} ·{" "}
+                  {date(report.date, {
+                    day: "numeric",
+                    month: "long",
+                    year: "numeric",
+                  })}{" "}
+                  · {translated ? t("Report") : report.title}
                 </p>
                 {report.thumb && (
-                  <img width="130" src={report.thumb} alt="Crop" />
+                  <img width="130" src={report.thumb} alt={t("Crop")} />
                 )}
                 <div className="answer">
                   {paragraphs(translated || report.detail)}
@@ -2257,11 +2435,15 @@ export default function App() {
                 <div className="row wrap">
                   {readingBtn(translated || report.detail)}
                   {btn(
-                    "Translate",
+                    translated ? "Original" : "Translate",
                     Languages,
                     () =>
                       run("translate", async () =>
-                        Translated(await ai("translate", report.detail)),
+                        Translated(
+                          translated
+                            ? ""
+                            : await ai("translate", report.detail),
+                        ),
                       ),
                     "light",
                   )}

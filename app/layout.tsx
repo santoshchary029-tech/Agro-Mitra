@@ -1,4 +1,5 @@
 import "./globals.css";
+import "./languages.css";
 export const metadata = {
   title: "AgroMitra AI • Farm advisor",
   description:

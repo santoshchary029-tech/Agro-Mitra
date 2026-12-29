@@ -1,4 +1,4 @@
-const cacheKey = "agro-v2";
+const cacheKey = "agro-languages-1";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     (async () => {
@@ -15,6 +15,17 @@ self.addEventListener("install", (e) =>
             ...new Set([
               ...files,
               "/dm.woff2",
+              ...[
+                "bengali",
+                "devanagari",
+                "gujarati",
+                "gurmukhi",
+                "kannada",
+                "malayalam",
+                "oriya",
+                "tamil",
+                "telugu",
+              ].map((n) => "/fonts/" + n + ".woff2"),
               "/favicon.svg",
               "/farm.webp",
               "/icons.webp",
@@ -30,7 +41,13 @@ self.addEventListener("install", (e) =>
   ),
 );
 self.addEventListener("activate", (e) =>
-  e.waitUntil(Promise.all([self.clients.claim(), caches.delete("agro-v1")])),
+  e.waitUntil(
+    Promise.all([
+      self.clients.claim(),
+      caches.delete("agro-v1"),
+      caches.delete("agro-v2"),
+    ]),
+  ),
 );
 self.addEventListener("fetch", (e) => {
   const r = e.request,

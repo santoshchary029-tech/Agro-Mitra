@@ -63,7 +63,14 @@ The public directory and dist/client alone are insufficient for the API. The Wor
 
 - This is a hackathon application. Test with local farmers and an agronomist before operational use. The crop planner compares eight crops with illustrative pH, water and season rules. It does not predict yield. The [TNAU chart](https://agritech.tnau.ac.in/agriculture/agri_soil_rating.html) is a general regional reference for elemental N, P and K. Do not use oxide or ppm readings as kg/ha.
 - [Open-Meteo](https://open-meteo.com/en/docs) provides the forecast. Weather prompts flag minimum temperatures at or below 2 °C, maximum temperatures at or above 36 °C, daily rain of at least 20 mm, wind above 20 km/h, rain probability at or above 55%, or seven forecast days each under 1 mm. These configurable code thresholds are demonstration heuristics. They are not official alerts. The app refreshes every 30 minutes while open.
-- The schemes directory links to official portals. Confirm eligibility, deadlines and amounts there. It does not submit applications. Interface translations are machine-generated. Some specialist guidance and scheme descriptions remain in English. Use Translate on a report or Ask Mitra for a localized explanation.
+- The schemes directory links to official portals. Confirm eligibility, deadlines and amounts there. It does not submit applications. The interface translations are machine-assisted and need native-speaker review. Official program names, proper names and existing saved notes retain their original text. Use Translate in a report for a localized version.
 - A model download, network service or microphone may be unavailable. Use manual records, saved reports and the offline guide as appropriate. There is no custom-trained YOLO detector, live sensor integration or independent field benchmark in this release.
 
 
+
+## Language, voice and time
+New visitors choose a language on first use. The globe button and Settings reopen the selector without discarding form input. This browser remembers the language, simple mode, contrast, text size, speech rate and 12/24-hour time preference. Run `node scripts/check-languages.mjs` to verify dictionary coverage and scripts for English, Telugu, Hindi, Tamil, Kannada, Malayalam, Marathi, Bengali, Gujarati, Punjabi, Odia and Assamese. Keep the client language table and server validation in sync.
+
+The clock uses device time in the farm forecast time zone. The default Pune location uses India time. Without a known farm zone the device zone is used. The clock refreshes each second and on returning to a background tab. Greetings change at 05:00, 12:00, 17:00 and 21:00. Bundled calendar names cover browsers with limited locale support.
+
+Translations, calendar names and script fonts are local assets. Allow one complete online load and service worker activation for offline use. New forecasts, AI chat and remote analysis require network access. Audio availability depends on browser support and installed regional voices. Typed input and readable text stay available.

@@ -1,19 +1,32 @@
 import labels from "./labels.json";
-import Hindi from "./Hindi.json";
+import English from "./English.json";
 import Telugu from "./Telugu.json";
+import Hindi from "./Hindi.json";
 import Tamil from "./Tamil.json";
 import Kannada from "./Kannada.json";
+import Malayalam from "./Malayalam.json";
 import Marathi from "./Marathi.json";
+import Bengali from "./Bengali.json";
+import Gujarati from "./Gujarati.json";
+import Punjabi from "./Punjabi.json";
+import Odia from "./Odia.json";
+import Assamese from "./Assamese.json";
 export const languages: Record<
   string,
   [string, string, Record<string, string>]
 > = {
-  English: ["English", "en-IN", {}],
-  Hindi: ["हिन्दी", "hi-IN", Hindi],
+  English: ["English", "en-IN", English],
   Telugu: ["తెలుగు", "te-IN", Telugu],
+  Hindi: ["हिन्दी", "hi-IN", Hindi],
   Tamil: ["தமிழ்", "ta-IN", Tamil],
   Kannada: ["ಕನ್ನಡ", "kn-IN", Kannada],
+  Malayalam: ["മലയാളം", "ml-IN", Malayalam],
   Marathi: ["मराठी", "mr-IN", Marathi],
+  Bengali: ["বাংলা", "bn-IN", Bengali],
+  Gujarati: ["ગુજરાતી", "gu-IN", Gujarati],
+  Punjabi: ["ਪੰਜਾਬੀ", "pa-IN", Punjabi],
+  Odia: ["ଓଡ଼ିଆ", "or-IN", Odia],
+  Assamese: ["অসমীয়া", "as-IN", Assamese],
 };
 export type Entry = {
   id: string;
@@ -306,7 +319,7 @@ export async function readFile(file: File, size = 1250): Promise<string> {
 export const model =
   "https://huggingface.co/onnx-community/mobilenet_v2_1.0_224-plant-disease-identification-ONNX";
 let session: any;
-export async function classify(src: string) {
+export async function classify(src: string, t: (s: string) => string) {
   const w = window as any;
   const cdn = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/";
   if (!w.ort)
@@ -367,11 +380,20 @@ export async function classify(src: string) {
     idx = logits.indexOf(max);
   const score = 1 / logits.reduce((s, v) => s + Math.exp(v - max), 0);
   return (
-    "MobileNetV2 · PlantVillage (38 classes)\n\nClosest label: " +
-    Object.values(labels)[idx] +
-    "\nModel score: " +
+    "MobileNetV2 · PlantVillage (" +
+    t("38 classes") +
+    ")\n\n" +
+    t("Closest label") +
+    " · " +
+    t(Object.values(labels)[idx]) +
+    "\n" +
+    t("Model score") +
+    " · " +
     (score * 100).toFixed(1) +
-    "%\n\nThis classifier always selects a label, even for unsupported crops and non-leaf images. The score is not a probability of disease. Verify the plant and symptoms with an agronomist before treatment."
+    "%\n\n" +
+    t(
+      "This classifier always selects a label, even for unsupported crops and non-leaf images. The score is not a probability of disease. Verify the plant and symptoms with an agronomist before treatment.",
+    )
   );
 }
 export async function forecast(lat: number, lon: number) {
