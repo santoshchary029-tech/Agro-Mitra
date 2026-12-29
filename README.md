@@ -1,6 +1,6 @@
 # AgroMitra AI
 
-[Open the owner-only deployment](https://agromitra-farm-advisor.leapingridge1024.chatgpt.site) · [Model notes](MODEL.md)
+[Open the public deployment](https://agromitra-farm-advisor.leapingridge1024.chatgpt.site) · [Model notes](MODEL.md)
 
 AgroMitra opens on the farm dashboard. Select the location in the top bar to replace Pune, then use the profile circle to set your name, acreage with units, crop, irrigation and soil type. From My farm you can add a separate farm, record planting dates and manage tasks, field notes, income and expenses in rupees.
 
@@ -15,7 +15,7 @@ node --import ./scripts/sites-env.mjs ./node_modules/wrangler/bin/wrangler.js d1
 npm run dev
 ```
 
-Only run the migration once per new local database. The normal development address is http://localhost:5173. To run a built Worker after a build, use `npm start -- --port 8787` and http://127.0.0.1:8787. Localhost uses a shared development identity. Keep the preview on loopback. No personal data belongs in a shared development preview.
+Only run the migration once per new local database. The normal development address is http://localhost:5173. To run a built Worker after a build, use `npm start -- --port 8787` and http://127.0.0.1:8787. Each browser profile gets its own private notebook access key. Keep the preview on loopback. No personal data belongs in a shared development preview.
 
 Set GEMINI_API_KEY in an untracked .dev.vars file for local AI. Optional GEMINI_MODEL selects a compatible Gemini model. The default is gemini-3.1-flash-lite. Restart the local process after changes. Use a fresh key, keep the file private and never commit it. The hosted key is separate. The browser never needs a Gemini key. Weather, manual soil tests and crop planning can work independently of Gemini.
 
@@ -25,7 +25,7 @@ Set GEMINI_API_KEY in an untracked .dev.vars file for local AI. Optional GEMINI_
 flowchart LR
   Farmer --> UI[React and Vinext]
   UI -->|same origin| Worker[Cloudflare Worker]
-  Worker -->|owner ID| DB[(Cloudflare D1)]
+  Worker -->|browser key digest| DB[(Cloudflare D1)]
   Worker -->|forecast and places| OM[Open-Meteo]
   Worker -->|text or attachment| Gemini
   UI --> Cache[Device records and PWA cache]
@@ -34,13 +34,13 @@ flowchart LR
 
 - app/page.tsx contains the responsive app, forms, browser voice APIs, hash navigation, report printing and optimistic synchronization.
 - app/farm.ts holds the weather rules, place-independent crop filters, TNAU nutrient bands, schemes and image processing. Edit the arrays here to revise screening ranges or directory entries. DM Sans is bundled under its accompanying font license. The farm and action illustrations are generated artwork.
-- app/api/[op]/route.ts validates the requests and sends outbound requests from the Worker. Hosted identity comes from the Sites sign-in boundary. The API has no separate password store. Keep this deployment private. On another host, replace the trusted identity headers with a verified session before enabling the API.
-- db/schema.ts defines farm_books and ai_usage. One book per owner contains versioned farm records, reports, task dates, ledger entries, chat threads and bookmarks. Each write compares the current version. AI calls are limited to twelve per owner per minute. The package includes the SQL migration and Drizzle metadata.
+- app/api/[op]/route.ts validates the requests and sends outbound requests from the Worker. The client creates an anonymous random key and stores it in browser storage. The API hashes the key to select a notebook. No ChatGPT account is needed.
+- db/schema.ts defines farm_books and ai_usage. One book per browser profile contains versioned farm records, reports, task dates, ledger entries, chat threads and bookmarks. Each write compares the current version. AI calls are limited to twelve per browser per minute with shared limits of 60 per minute and 600 per UTC day. The package includes the SQL migration and Drizzle metadata.
 - public/sw.js caches the shell and static resources in production. Voice features depend on browser, microphone permissions, installed voices and, for some speech services, connectivity.
 
 ## API
 
-Signed-in requests use the same origin as the page. Use application/json for POST. Errors have an error string.
+Use the same origin as the page. The app supplies the X-Agro-Device access token for the book and AI routes. Never log or share this token. Use application/json for POST. Errors have an error string.
 
 | Route | Input or output |
 | --- | --- |
@@ -51,7 +51,7 @@ Signed-in requests use the same origin as the page. Use application/json for POS
 | GET /api/weather?lat=18.52&lon=73.85 | Current conditions, hourly and daily local forecast |
 | POST /api/ai | task of chat, scan, translate or extract, question, lang, context and optional data URL image. Returns answer and model |
 
-The database caps one book at 1.55 MB, 20 farms and 400 records per farm. Export records in Settings before deleting old reports. In the event of a revision conflict, export the device copy, preserve the latest server data and reconcile edits manually. Browser storage is device-local and may be cleared. Use a private device. Sign out in Settings to remove the local record copy. Sign out only after synchronization. Report thumbnails are saved with the book. The app sends attachments to Gemini for online analysis. Remove personal data before uploading. Browser voice recognition may use the device vendor’s service.
+The database caps one book at 1.55 MB, 20 farms and 400 records per farm. Export records in Settings before deleting old reports. In the event of a revision conflict, export the device copy, preserve the latest server data and reconcile edits manually. Browser storage is device-local and may be cleared. Use a private device. Browsers do not share notebooks. Clearing site data loses access to the synced guest notebook. Anyone sharing your browser profile can see its records. Export your data first. Existing private deployment records stay separate from public notebooks. Report thumbnails are saved with the book. The app sends attachments to Gemini for online analysis. Remove personal data before uploading. Browser voice recognition may use the device vendor’s service.
 
 ## Deployment and operations
 
@@ -65,4 +65,5 @@ The public directory and dist/client alone are insufficient for the API. The Wor
 - [Open-Meteo](https://open-meteo.com/en/docs) provides the forecast. Weather prompts flag minimum temperatures at or below 2 °C, maximum temperatures at or above 36 °C, daily rain of at least 20 mm, wind above 20 km/h, rain probability at or above 55%, or seven forecast days each under 1 mm. These configurable code thresholds are demonstration heuristics. They are not official alerts. The app refreshes every 30 minutes while open.
 - The schemes directory links to official portals. Confirm eligibility, deadlines and amounts there. It does not submit applications. Interface translations are machine-generated. Some specialist guidance and scheme descriptions remain in English. Use Translate on a report or Ask Mitra for a localized explanation.
 - A model download, network service or microphone may be unavailable. Use manual records, saved reports and the offline guide as appropriate. There is no custom-trained YOLO detector, live sensor integration or independent field benchmark in this release.
+
 

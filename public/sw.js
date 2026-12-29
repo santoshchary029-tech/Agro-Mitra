@@ -1,4 +1,4 @@
-const cacheKey = "agro-v1";
+const cacheKey = "agro-v2";
 self.addEventListener("install", (e) =>
   e.waitUntil(
     (async () => {
@@ -29,7 +29,9 @@ self.addEventListener("install", (e) =>
     })(),
   ),
 );
-self.addEventListener("activate", (e) => e.waitUntil(self.clients.claim()));
+self.addEventListener("activate", (e) =>
+  e.waitUntil(Promise.all([self.clients.claim(), caches.delete("agro-v1")])),
+);
 self.addEventListener("fetch", (e) => {
   const r = e.request,
     u = new URL(r.url);

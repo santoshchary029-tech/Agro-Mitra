@@ -78,19 +78,35 @@ export function store(id: string, data: unknown) {
     return false;
   }
 }
+let memoryToken = "";
+function deviceKey() {
+  const current = get("ag-device");
+  if (typeof current === "string" && /^[0-9a-f]{64}$/.test(current))
+    return current;
+  if (!memoryToken) {
+    memoryToken = Array.from(crypto.getRandomValues(new Uint8Array(32)), (n) =>
+      n.toString(16).padStart(2, "0"),
+    ).join("");
+    store("ag-device", memoryToken);
+  }
+  return memoryToken;
+}
 export async function api(route: string, body?: unknown) {
+  const headers: Record<string, string> = {};
+  if (route === "ai" || route === "book")
+    headers["X-Agro-Device"] = deviceKey();
   const r = await fetch(
     "/api/" + route,
     body
       ? {
           method: "POST",
-          headers: { "content-type": "application/json" },
+          headers: { ...headers, "content-type": "application/json" },
           body: JSON.stringify(body),
         }
-      : { cache: "no-store" },
+      : { headers, cache: "no-store" },
   );
   if (!r.headers.get("content-type")?.includes("application/json"))
-    throw Error("Could not connect. Sign in or retry.");
+    throw Error("Could not connect. Check your internet connection and retry.");
   const d: any = await r.json();
   if (!r.ok) throw Error(d.error || "Request failed.");
   return d;

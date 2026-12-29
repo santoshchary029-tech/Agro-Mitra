@@ -185,7 +185,6 @@ export default function App() {
     [now, N] = useState<Date>(),
     [online, O] = useState(true);
   const [book, B] = useState<Book>(initial),
-    [local, Local] = useState(false),
     [sync, S] = useState(""),
     [tick, K] = useState(0);
   const ref = useRef(initial),
@@ -283,7 +282,7 @@ export default function App() {
   }
   function saveCache() {
     if (
-      !store("ag-book", {
+      !store("ag-guest-book", {
         book: ref.current,
         dirty: dirty.current,
         version: version.current,
@@ -317,7 +316,7 @@ export default function App() {
   useEffect(() => {
     let done = false;
     async function init() {
-      const cached = get("ag-book");
+      const cached = get("ag-guest-book");
       if (cached?.book && !ready.current) {
         ref.current = cached.book;
         B(cached.book);
@@ -327,7 +326,7 @@ export default function App() {
       try {
         const r = await api("book");
         if (done) return;
-        Local(r.local);
+
         if (!dirty.current) {
           ref.current = r.book || initial;
           B(ref.current);
@@ -361,6 +360,22 @@ export default function App() {
     D(!!get("ag-dark"));
     O(navigator.onLine);
     init();
+    function refreshNotebook(event: StorageEvent) {
+      if (
+        event.key !== "ag-guest-book" ||
+        dirty.current ||
+        sending.current ||
+        !ready.current
+      )
+        return;
+      const other = get("ag-guest-book");
+      if (other?.book && !other.dirty && other.version > version.current) {
+        version.current = other.version;
+        ref.current = other.book;
+        B(other.book);
+      }
+    }
+    window.addEventListener("storage", refreshNotebook);
     window.addEventListener("hashchange", route);
     window.addEventListener("online", connection);
     window.addEventListener("offline", connection);
@@ -380,6 +395,7 @@ export default function App() {
     return () => {
       done = true;
       clearInterval(timer);
+      window.removeEventListener("storage", refreshNotebook);
       window.removeEventListener("hashchange", route);
       window.removeEventListener("online", connection);
       window.removeEventListener("offline", connection);
@@ -471,7 +487,8 @@ export default function App() {
   function selectPlace(lat: number, lon: number, place: string) {
     patch({ lat, lon, place });
     setModal("");
-    W(undefined);
+    if (f.lat !== lat || f.lon !== lon) W(undefined);
+    else R((x) => x + 1);
   }
   async function run(kind: string, task: () => Promise<void>) {
     if (busy) return;
@@ -1863,10 +1880,11 @@ export default function App() {
               <div className="panel">
                 {title("Farm records")}
                 <p>
-                  Offline copies stay in this browser. Use a personal device. AI
-                  requests send selected images, messages and relevant farm
-                  context to Gemini. Location searches and farm coordinates use
-                  Open-Meteo.
+                  No sign-in required. This browser holds the access key to your
+                  saved notebook. Anyone using this browser profile can read it.
+                  Export before clearing browser data. AI requests send selected
+                  images, messages and relevant farm context to Gemini. Location
+                  searches and farm coordinates use Open-Meteo.
                 </p>
                 <div className="row wrap">
                   {btn(
@@ -1884,15 +1902,6 @@ export default function App() {
                       setTimeout(() => URL.revokeObjectURL(a.href), 3000);
                     },
                     "light",
-                  )}
-                  {!local && (
-                    <a
-                      href="/signout-with-chatgpt?return_to=/"
-                      target="_top"
-                      onClick={() => localStorage.clear()}
-                    >
-                      {t("Sign out")}
-                    </a>
                   )}
                 </div>
               </div>

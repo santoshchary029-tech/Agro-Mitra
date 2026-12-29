@@ -1,6 +1,6 @@
 import { env } from "cloudflare:workers";
 import { z } from "zod";
-import { getChatGPTUser } from "../../chatgpt-auth";
+
 export const dynamic = "force-dynamic";
 const str = z.string().max(240);
 const item = z.object({
@@ -57,14 +57,23 @@ async function handle(req: Request) {
     const url = new URL(req.url),
       op = url.pathname.split("/").filter(Boolean).pop(),
       params = url.searchParams;
-    const local = ["127.0.0.1", "localhost"].includes(url.hostname);
-    const user = await getChatGPTUser();
-    const id =
-      user?.userId ||
-      req.headers.get("oai-authenticated-user-id") ||
-      (local ? "local-preview" : "");
-    if (!id) return fail("Sign in to continue.", 401);
     const db = env.DB!;
+    // Visitors keep the access token on their device. Only a digest is stored in D1.
+    const token = req.headers.get("x-agro-device") || "";
+    let id = "";
+    if (op === "book" || op === "ai") {
+      if (!/^[a-f0-9]{64}$/.test(token))
+        return fail("Refresh AgroMitra to start a browser notebook.", 400);
+      const digest = await crypto.subtle.digest(
+        "SHA-256",
+        new TextEncoder().encode(token),
+      );
+      id =
+        "guest:" +
+        Array.from(new Uint8Array(digest), (x) =>
+          x.toString(16).padStart(2, "0"),
+        ).join("");
+    }
     const key = env.GEMINI_API_KEY;
     if (req.method === "GET") {
       if (op === "book") {
@@ -76,7 +85,7 @@ async function handle(req: Request) {
           version: row?.version || 0,
           book: row ? JSON.parse(row.book) : null,
           ai: !!key,
-          local,
+          local: true,
         });
       }
       if (op === "health") return json({ ok: true, ai: !!key, database: !!db });
@@ -118,7 +127,9 @@ async function handle(req: Request) {
       return fail("Invalid request.", 403);
     if (Number(req.headers.get("content-length")) > 4400000)
       return fail("File is too large.", 413);
-    const body = await req.json();
+    const rawBody = await req.text();
+    if (rawBody.length > 4400000) return fail("File is too large.", 413);
+    const body = JSON.parse(rawBody);
     if (op === "book") {
       const d = data.safeParse(body);
       if (!d.success) return fail("Check the farm details and record limits.");
@@ -174,6 +185,23 @@ async function handle(req: Request) {
       .first<{ hits: number }>();
     if (!counter || counter.hits > 12)
       return fail("Please wait a minute before asking again.", 429);
+    // A new browser must not reset the site-wide allowance.
+    const siteLimit = async (key: string, window: number, limit: number) => {
+      const usage = await db
+        .prepare(
+          "insert into ai_usage(owner,minute,hits) values(?,?,1) on conflict(owner) do update set hits=case when minute=excluded.minute then hits+1 else 1 end, minute=excluded.minute returning hits",
+        )
+        .bind(key, window)
+        .first<{ hits: number }>();
+      return usage && usage.hits <= limit;
+    };
+    if (!(await siteLimit("site-minute", minute, 60)))
+      return fail("High demand. Please try again in one minute.", 429);
+    if (!(await siteLimit("site-day", Math.floor(minute / 1440), 600)))
+      return fail(
+        "The shared daily AI allowance has been reached. Local leaf analysis and manual soil checks are still available.",
+        429,
+      );
     const instructions = {
       chat: "Answer the farming question in practical steps. Stay on agriculture. Use recent messages for follow-ups. Ask for missing details. Never invent weather, dates, subsidies or local regulations.",
       scan: "Examine the actual crop image. If unrelated or blurry, decline identification and explain how to retake it. Otherwise give a one-line tentative finding, visible evidence, plausible alternatives including pests and nutrition if relevant, safe checks, preventive or organic management and when to contact an agronomist. Do not assign probability, diagnose from colour alone or infer hidden problems.",
@@ -202,6 +230,7 @@ async function handle(req: Request) {
           contents: [{ role: "user", parts }],
           generationConfig: {
             temperature: 0.2,
+            maxOutputTokens: 1500,
             ...(task === "extract"
               ? { responseMimeType: "application/json" }
               : {}),
