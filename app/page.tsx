@@ -1,4 +1,14 @@
 "use client";
+import Market from "./Market";
+import Hands from "./Hands";
+import { Planner, Family, Finance } from "./More";
+import {
+  Store,
+  AudioLines,
+  CalendarRange,
+  ArrowUpRight,
+  ShoppingBasket,
+} from "lucide-react";
 import {
   Clock,
   LanguagePicker,
@@ -111,6 +121,8 @@ const pages = [
   "My farm",
   "History",
   "Settings",
+  "Market",
+  "Farm calendar",
 ];
 const icons = [
   LayoutDashboard,
@@ -123,6 +135,8 @@ const icons = [
   Tractor,
   History,
   Settings,
+  Store,
+  CalendarRange,
 ];
 const sample = [
   "How much should I irrigate?",
@@ -192,6 +206,13 @@ function paragraphs(s: string) {
   return s.split(/\*\*/).map((v, i) => (i % 2 ? <b key={i}>{v}</b> : v));
 }
 export default function App() {
+  const [hands, HandsOpen] = useState(false),
+    [marketStart, MarketStart] = useState(0),
+    [seed, Seed] = useState(""),
+    [marketKey, MarketKey] = useState(0);
+  const notebook =
+    "ag-guest-book" +
+    (typeof window === "undefined" ? "" : get("ag-person") || "");
   const [picker, pick] = useState<"first" | "change" | "">(""),
     [prefs, Prefs] = useState(defaults);
   const cancelAudio = useRef<(() => void) | undefined>(undefined);
@@ -413,7 +434,7 @@ export default function App() {
   }
   function saveCache() {
     if (
-      !store("ag-guest-book", {
+      !store(notebook, {
         book: ref.current,
         dirty: dirty.current,
         version: version.current,
@@ -447,7 +468,7 @@ export default function App() {
   useEffect(() => {
     let done = false;
     async function init() {
-      const cached = get("ag-guest-book");
+      const cached = get(notebook);
       if (cached?.book && !ready.current) {
         ref.current = cached.book;
         B(cached.book);
@@ -494,13 +515,13 @@ export default function App() {
     init();
     function refreshNotebook(event: StorageEvent) {
       if (
-        event.key !== "ag-guest-book" ||
+        event.key !== notebook ||
         dirty.current ||
         sending.current ||
         !ready.current
       )
         return;
-      const other = get("ag-guest-book");
+      const other = get(notebook);
       if (other?.book && !other.dirty && other.version > version.current) {
         version.current = other.version;
         ref.current = other.book;
@@ -1229,6 +1250,161 @@ export default function App() {
       {btn("Add entry", NotebookPen, () => add("Expenses"), "light")}
     </div>
   );
+  const brief = [
+    t(greet) + " " + (book.name || t("Farmer")),
+    town(f),
+    c && !werr
+      ? t(condition(c.weather_code)) +
+        " " +
+        Math.round(c.temperature_2m) +
+        "°C. " +
+        (d ? advisory(d).map(t).join(". ") : "")
+      : t("Weather unavailable"),
+    pending.length
+      ? pending.map((e) => e.title).join(". ")
+      : t("No tasks due today"),
+  ].join(". ");
+  useEffect(() => {
+    if (
+      !now ||
+      !c ||
+      werr ||
+      page !== 0 ||
+      picker ||
+      hands ||
+      voice ||
+      reading ||
+      document.hidden
+    )
+      return;
+    const p = get("ag-notify");
+    if (!p?.on) return;
+    const stamp = now.toLocaleTimeString("en-GB", {
+      timeZone: zone,
+      hour: "2-digit",
+      minute: "2-digit",
+      hourCycle: "h23",
+    });
+    if (
+      p.from > p.to
+        ? stamp >= p.from || stamp < p.to
+        : stamp >= p.from && stamp < p.to
+    )
+      return;
+    const key = notebook + "brief" + f.id;
+    if (get(key) === day) return;
+    store(key, day);
+    if ("Notification" in window && Notification.permission === "granted")
+      try {
+        new Notification("AgroMitra", { body: brief });
+      } catch {}
+    speak(brief);
+  }, [now, page, c, werr]);
+  function marketGo(i = 0, title = "") {
+    Seed(title);
+    MarketStart(i);
+    MarketKey((k) => k + 1);
+    go(10);
+  }
+  async function act(
+    question: string,
+    intent: string,
+    language: string,
+    history: string,
+    signal: AbortSignal,
+  ) {
+    const tr = (s: string) => languages[language][2][s] || s;
+    if (intent.startsWith("page")) {
+      go(Number(intent.slice(4)));
+      return "";
+    }
+    if (intent.startsWith("lang")) {
+      const l = intent.slice(4);
+      L(l);
+      store("ag-lang", l);
+      return "";
+    }
+    if (intent === "brief") return brief;
+    if (intent === "report") return reports[0]?.detail || tr("No saved report");
+    if (intent === "tasks")
+      return pending.map((e) => e.title).join(". ") || tr("No tasks due today");
+    if (intent === "expenses") {
+      const period = /month/i.test(question) ? day.slice(0, 7) : day;
+      return (
+        tr("Expenses") +
+        " ₹" +
+        items
+          .filter((e) => e.date.startsWith(period) && e.kind === "Expenses")
+          .reduce((a, e) => a + (e.amount || 0), 0)
+      );
+    }
+    if (["prices", "services", "sell"].includes(intent)) {
+      marketGo(
+        intent === "prices" ? 4 : intent === "services" ? 1 : 0,
+        intent === "sell" ? question.slice(0, 85) : "",
+      );
+      return "";
+    }
+    if (intent === "camera") {
+      go(1);
+      setTimeout(
+        () =>
+          document.querySelector<HTMLInputElement>("input[capture]")?.click(),
+        350,
+      );
+      return "";
+    }
+    if (intent === "expense" || intent === "task") {
+      const n = Number(question.replace(/,/g, "").match(/\d+(?:\.\d+)?/)?.[0]);
+      if (intent === "expense" && !n) {
+        add("Expenses");
+        return tr("Amount");
+      }
+      const tomorrow =
+        /tomorrow/i.test(question) || question.includes(tr("Tomorrow"));
+      const date = tomorrow
+        ? new Date(Date.parse(day + "T00:00:00Z") + 86400000)
+            .toISOString()
+            .slice(0, 10)
+        : day;
+      record({
+        ...blank,
+        id: uid(),
+        kind: intent === "expense" ? "Expenses" : "Task",
+        title: question.slice(0, 220),
+        date,
+        amount: intent === "expense" ? n : undefined,
+      });
+      return tr("Done");
+    }
+    const context = JSON.stringify({
+      name: book.name,
+      location: town(f),
+      crop: f.crop,
+      water: f.water,
+      soil: f.soil,
+      area: f.area,
+      day,
+      weather: werr
+        ? undefined
+        : { now: c, rain: d?.precipitation_probability_max?.slice(0, 3) },
+      tasks: pending.slice(0, 4).map((e) => e.title),
+      reports: reports.slice(0, 2).map((e) => e.detail.slice(0, 350)),
+      history,
+    }).slice(0, 7900);
+    return (
+      await api(
+        "ai",
+        { task: "chat", question, context, lang: language },
+        signal,
+      )
+    ).answer;
+  }
+  function launch() {
+    stopAudio();
+    Listening(false);
+    HandsOpen(true);
+  }
   if (!now)
     return (
       <div className="boot">
@@ -1258,6 +1434,22 @@ export default function App() {
       }
     >
       {pickerUI}
+      {hands && (
+        <Hands
+          t={t}
+          lang={lang}
+          rate={prefs.rate}
+          profile={notebook + f.id}
+          perform={act}
+          close={() => HandsOpen(false)}
+        />
+      )}
+      {!hands && !picker && !modal && !voice && (
+        <button className="mitraFab" onClick={launch} aria-label="Hey Mitra">
+          <AudioLines />
+          <span>Hey Mitra</span>
+        </button>
+      )}
       {voice && (
         <Microphone
           lang={lang}
@@ -1421,6 +1613,25 @@ export default function App() {
             ) : null}
           </div>
           {!modal && alert}
+          {page === 10 && (
+            <Market
+              key={marketKey}
+              t={t}
+              area={town(f)}
+              lang={lang}
+              start={marketStart}
+              seed={seed}
+            />
+          )}
+          {page === 11 && (
+            <Planner
+              t={t}
+              items={items}
+              day={day}
+              code={code}
+              add={(date, title) => add("Task", { ...blank, date, title })}
+            />
+          )}
           {page === 0 && (
             <>
               {prefs.simple && (
@@ -1437,6 +1648,28 @@ export default function App() {
                 </section>
               )}
               {weather}
+              <div className="homeDeals">
+                <button onClick={() => marketGo()}>
+                  <span>
+                    <ShoppingBasket />
+                  </span>
+                  <div>
+                    <b>{t("Farm market")}</b>
+                    <small>{t("Buy and sell")}</small>
+                  </div>
+                  <ArrowUpRight />
+                </button>
+                <button onClick={launch}>
+                  <span>
+                    <AudioLines />
+                  </span>
+                  <div>
+                    <b>Hey Mitra</b>
+                    <small>{t("Hands-free")}</small>
+                  </div>
+                  <ArrowUpRight />
+                </button>
+              </div>
               {!prefs.simple && (
                 <>
                   <h2 className="sub">{t("Quick actions")}</h2>
@@ -1984,6 +2217,7 @@ export default function App() {
                   "India · Check current eligibility, documents and application dates with the official agency before applying.",
                 )}
               </p>
+              <Finance t={t} ask={ask} />
               <section className="schemeGrid">
                 {schemes
                   .filter(
@@ -2169,6 +2403,13 @@ export default function App() {
                   />
                 </label>
                 {farmSwitch}
+                <Family
+                  t={t}
+                  brief={brief}
+                  code={code}
+                  day={day}
+                  rate={prefs.rate}
+                />
                 <Preferences pref={prefs} update={updatePrefs} t={t} />
               </div>
               <div className="panel">
@@ -2206,7 +2447,7 @@ export default function App() {
         </footer>
       </div>
       <div className="mobileNav">
-        {[0, 1, 2, 3, 7].map((i, j) => {
+        {[0, 1, 2, 10, 7].map((i, j) => {
           const Icon = icons[i];
           return (
             <button
@@ -2216,8 +2457,8 @@ export default function App() {
             >
               <Icon size={21} />
               {lang === "Malayalam"
-                ? ["വീട്", "സ്കാൻ", "മിത്ര", "കാലാവസ്ഥ", "കൃഷി"][j]
-                : t(["Home", "Crop scan", "Ask Mitra", "Weather", "Farm"][j])}
+                ? ["വീട്", "സ്കാൻ", "മിത്ര", "വിപണി", "കൃഷി"][j]
+                : t(["Home", "Crop scan", "Ask Mitra", "Market", "Farm"][j])}
             </button>
           );
         })}

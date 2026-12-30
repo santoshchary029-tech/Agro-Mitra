@@ -4,7 +4,7 @@ import { Mic, Square, LoaderCircle, X } from "lucide-react";
 import { api } from "./farm";
 
 // Mix down to mono in the worklet, then average samples to 16 kHz before encoding on a separate thread.
-async function recording(blocks: Float32Array[], rate: number) {
+export async function recording(blocks: Float32Array[], rate: number) {
   const src = new Float32Array(blocks.length * 2048);
   blocks.forEach((a, i) => src.set(a, i * 2048));
   const size = Math.min(480000, Math.floor((src.length * 16000) / rate));

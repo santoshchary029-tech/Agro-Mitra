@@ -2,6 +2,20 @@
 let output: AudioContext | undefined;
 let engine: Worker | undefined;
 let serial = 0;
+let cancelCurrent: (() => void) | undefined;
+export function silence() {
+  cancelCurrent?.();
+  cancelCurrent = undefined;
+}
+export function pauseVoice(paused: boolean) {
+  if (paused) {
+    window.speechSynthesis?.pause();
+    void output?.suspend();
+  } else {
+    window.speechSynthesis?.resume();
+    void output?.resume();
+  }
+}
 function context() {
   const A = window.AudioContext || (window as any).webkitAudioContext;
   if (!output || output.state === "closed") output = new A() as AudioContext;
@@ -22,6 +36,7 @@ export function say(
   intro = false,
   started?: () => void,
 ) {
+  silence();
   const code = tag.split("-")[0];
   const id = ++serial;
   let cancelled = false,
@@ -64,6 +79,51 @@ export function say(
     .replace(/(\d)\s*°C\b/g, "$1 degrees Celsius")
     .trim();
   let native = false;
+  function preferDevice() {
+    try {
+      const engine = window.speechSynthesis;
+      const voices = engine
+        ?.getVoices()
+        .filter((v) => v.lang.toLowerCase().split(/[-_]/)[0] === code);
+      const choice = localStorage.getItem("mitra-voice-" + code);
+      if (!voices?.length || choice === "builtin") return false;
+      const v =
+        voices.find((v) => v.name === choice) ||
+        voices.find((v) => v.lang.toLowerCase() === tag.toLowerCase()) ||
+        voices[0];
+      const u = new SpeechSynthesisUtterance(simple);
+      u.lang = tag;
+      u.voice = v;
+      u.rate = rate;
+      let heard = false;
+      const fallback = () => {
+        if (heard || cancelled || !native) return;
+        native = false;
+        clearTimeout(timer);
+        engine.cancel();
+        void start();
+      };
+      u.onstart = () => {
+        heard = true;
+        clearTimeout(timer);
+        started?.();
+      };
+      u.onend = () => {
+        if (native) finish();
+      };
+      u.onerror = () => {
+        if (heard) error();
+        else fallback();
+      };
+      native = true;
+      timer = window.setTimeout(fallback, 2500);
+      engine.resume();
+      engine.speak(u);
+      return true;
+    } catch {
+      return false;
+    }
+  }
   function installed() {
     if (cancelled) return;
     try {
@@ -95,7 +155,7 @@ export function say(
         engine = undefined;
         installed();
       };
-      if (intro) {
+      if (intro && rate === 1) {
         try {
           const r = await fetch("/speech/intro-" + code + ".mp3", {
             signal: controller.signal,
@@ -127,12 +187,15 @@ export function say(
       installed();
     }
   }
-  void start();
-  return () => {
+  if (!preferDevice()) void start();
+  return (cancelCurrent = () => {
+    if (cancelled) return;
     cancelled = true;
     clean();
     controller.abort();
     if (native) window.speechSynthesis?.cancel();
-    source?.stop();
-  };
+    try {
+      source?.stop();
+    } catch {}
+  });
 }

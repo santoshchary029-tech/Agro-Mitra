@@ -1,3 +1,4 @@
+import "./upgrades.css";
 import "./globals.css";
 import "./languages.css";
 export const metadata = {
